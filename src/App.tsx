@@ -25,6 +25,7 @@ import { PrintConfirmPage } from './features/print/pages/PrintConfirmPage'
 import { PrintPreviewPage } from './features/print/pages/PrintPreviewPage'
 import { BackupPage } from './features/backup/BackupPage'
 import { UpdateChecker } from './features/update/UpdateChecker'
+import { ConfirmDialogProvider } from './components/ui/ConfirmDialogProvider'
 
 function AppLayout() {
   const navigationItems = [
@@ -100,7 +101,11 @@ const router = createBrowserRouter([
 ])
 
 function App() {
-  return <RouterProvider router={router} />
+  return (
+    <ConfirmDialogProvider>
+      <RouterProvider router={router} />
+    </ConfirmDialogProvider>
+  )
 }
 
 export default App

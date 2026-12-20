@@ -10,10 +10,12 @@ import {
   resolveSenderDisplayName,
 } from './types'
 import { POSTCARD_RECEIPT_OPERATION_ERROR_MESSAGE } from './messages'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 export function PostcardReceiptDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const location = useLocation()
   const [entry, setEntry] = useState<ReturnType<typeof fromPostcardReceiptDtoToDetail> | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -73,12 +75,12 @@ export function PostcardReceiptDetailPage() {
 
   const handleDelete = async () => {
     if (!entry || isDeletingRef.current) return
-    const confirmed = window.confirm('この受取履歴を削除しますか？一覧からは非表示になります。')
-    if (!confirmed) return
-
     isDeletingRef.current = true
-    setIsDeleting(true)
     try {
+      const confirmed = await confirm('この受取履歴を削除しますか？一覧からは非表示になります。')
+      if (!confirmed) return
+      if (cancelledRef.current) return
+      setIsDeleting(true)
       await invoke('delete_postcard_receipt', { id: entry.id })
       if (cancelledRef.current) return
       navigate('/receipts')

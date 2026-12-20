@@ -2,9 +2,11 @@ import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { SenderEntryForm } from './SenderEntryForm'
 import { useSenderEntryForm } from './useSenderEntryForm'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 export function SenderEntryCreatePage() {
   const navigate = useNavigate()
+  const confirm = useConfirm()
 
   const handleSuccess = useCallback(() => {
     alert('差出人を登録しました。')
@@ -26,9 +28,9 @@ export function SenderEntryCreatePage() {
     submit,
   } = useSenderEntryForm(handleSuccess)
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (isDirty) {
-      const confirmed = window.confirm(
+      const confirmed = await confirm(
         '編集中の内容を破棄して一覧に戻ります。よろしいですか？',
       )
       if (!confirmed) return

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { useNavigate, useParams } from 'react-router-dom'
 import { SENDER_OPERATION_ERROR_MESSAGE } from './messages'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 import type { SenderEntryDetail, SenderEntryDto } from './types'
 import {
   formatSenderDisplayName,
@@ -20,6 +21,7 @@ import {
 export function SenderEntryDetailPage() {
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
+  const confirm = useConfirm()
   const [entry, setEntry] = useState<SenderEntryDetail | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -79,7 +81,7 @@ export function SenderEntryDetailPage() {
 
   const handleArchive = async () => {
     if (!entry) return
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       'この差出人をアーカイブしますか？一覧からは非表示になりますが、データは保持されます。',
     )
     if (!confirmed) return

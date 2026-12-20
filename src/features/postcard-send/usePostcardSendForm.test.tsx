@@ -1,12 +1,22 @@
-import { StrictMode } from 'react'
+import { StrictMode, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { renderHook, act, waitFor } from '@testing-library/react'
+import { renderHook, act, waitFor, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { usePostcardSendForm } from './usePostcardSendForm'
 import type { PostcardSendFormValues } from './types'
+import { ConfirmDialogProvider } from '../../components/ui/ConfirmDialogProvider'
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
 }))
+
+function FormProviders({ children }: { children: ReactNode }) {
+  return (
+    <StrictMode>
+      <ConfirmDialogProvider>{children}</ConfirmDialogProvider>
+    </StrictMode>
+  )
+}
 
 describe('usePostcardSendForm', () => {
   it('does not enter an infinite update loop on create mode mount', async () => {
@@ -20,7 +30,7 @@ describe('usePostcardSendForm', () => {
           onSuccess,
         })
       },
-      { wrapper: StrictMode },
+      { wrapper: FormProviders },
     )
 
     await waitFor(() => {
@@ -63,7 +73,7 @@ describe('usePostcardSendForm', () => {
         })
       },
       {
-        wrapper: StrictMode,
+        wrapper: FormProviders,
         initialProps: { initialValues },
       },
     )
@@ -88,15 +98,17 @@ describe('usePostcardSendForm', () => {
   })
 
   it('does not update address when overwrite confirm is cancelled', async () => {
+    const user = userEvent.setup()
     const { invoke } = await import('@tauri-apps/api/core')
     vi.mocked(invoke).mockResolvedValue(null)
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
 
-    const { result } = renderHook(() =>
-      usePostcardSendForm({
-        mode: 'create',
-        onSuccess: vi.fn(),
-      }),
+    const { result } = renderHook(
+      () =>
+        usePostcardSendForm({
+          mode: 'create',
+          onSuccess: vi.fn(),
+        }),
+      { wrapper: FormProviders },
     )
 
     await act(async () => {
@@ -115,10 +127,13 @@ describe('usePostcardSendForm', () => {
       result.current.setAddressEntry('addr-2', '変更先の宛名')
     })
 
-    expect(confirmSpy).toHaveBeenCalled()
+    expect(
+      await screen.findByText('宛名を変更すると差出人がリンク結果で上書きされます。よろしいですか？'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'キャンセル' }))
+
     expect(result.current.values.addressEntryId).toBe('addr-1')
     expect(result.current.values.addressEntryDisplayName).toBe('最初の宛名')
     expect(result.current.values.senderEntryId).toBe('sender-1')
-    confirmSpy.mockRestore()
   })
 })

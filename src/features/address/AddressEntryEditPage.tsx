@@ -20,10 +20,12 @@ import {
   type SenderEntryDto,
 } from '../sender/types'
 import { SenderEntrySelectDialog } from '../sender/SenderEntrySelectDialog'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 export function AddressEntryEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const confirm = useConfirm()
 
   const [detail, setDetail] = useState<AddressEntryDetail | null>(null)
   const [initialValues, setInitialValues] = useState<AddressEntryFormValues | null>(null)
@@ -145,8 +147,13 @@ export function AddressEntryEditPage() {
     if (!id) return
     if (value === linkedSenderId) return
 
+    if (linkedSenderId && value.trim() === '') {
+      const confirmed = await confirm('この宛名の差出人を未設定にしますか？')
+      if (!confirmed) return
+    }
+
     if (linkedSenderId && value) {
-      const confirmed = window.confirm(
+      const confirmed = await confirm(
         'この宛名はすでに別の差出人に紐づいています。置き換えますか？',
       )
       if (!confirmed) return
@@ -170,9 +177,9 @@ export function AddressEntryEditPage() {
     }
   }
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (isDirty) {
-      const confirmed = window.confirm(
+      const confirmed = await confirm(
         '編集中の内容を破棄して詳細画面に戻ります。よろしいですか？',
       )
       if (!confirmed) return
@@ -239,7 +246,7 @@ export function AddressEntryEditPage() {
           <button
             type="button"
             onClick={async () => {
-              const confirmed = window.confirm(
+              const confirmed = await confirm(
                 'この住所録エントリをアーカイブしますか？一覧からは非表示になりますが、データは保持されます。',
               )
               if (!confirmed) return

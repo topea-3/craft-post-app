@@ -2,9 +2,11 @@ import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PostcardSendForm } from './PostcardSendForm'
 import { usePostcardSendForm } from './usePostcardSendForm'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 export function PostcardSendCreatePage() {
   const navigate = useNavigate()
+  const confirm = useConfirm()
 
   const onSuccess = useCallback(
     (id: string) => {
@@ -18,9 +20,9 @@ export function PostcardSendCreatePage() {
     onSuccess,
   })
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (form.isDirty) {
-      const confirmed = window.confirm('入力内容を破棄して一覧に戻りますか？')
+      const confirmed = await confirm('入力内容を破棄して一覧に戻りますか？')
       if (!confirmed) return
     }
     navigate('/sends')

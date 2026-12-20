@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { POSTCARD_SEND_OPERATION_ERROR_MESSAGE } from './messages'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 import type { PostcardSendDetail, PostcardSendDto } from './types'
 import {
   formatDateTime,
@@ -18,6 +19,7 @@ import {
 export function PostcardSendDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const [detail, setDetail] = useState<PostcardSendDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -48,12 +50,15 @@ export function PostcardSendDetailPage() {
 
   const handleDelete = () => {
     if (!id || deletingRef.current) return
-    const confirmed = window.confirm('この送付履歴を削除しますか？一覧からは非表示になります。')
-    if (!confirmed) return
     deletingRef.current = true
-    setDeleting(true)
     ;(async () => {
       try {
+        const confirmed = await confirm('この送付履歴を削除しますか？一覧からは非表示になります。')
+        if (!confirmed) {
+          deletingRef.current = false
+          return
+        }
+        setDeleting(true)
         await invoke('delete_postcard_send', { id })
         navigate('/sends')
       } catch (e) {

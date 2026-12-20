@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { PostcardReceiptListPage } from './PostcardReceiptListPage'
 import type { PostcardReceiptDto } from './types'
+import { ConfirmDialogProvider } from '../../components/ui/ConfirmDialogProvider'
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -32,7 +33,6 @@ function sampleDto(overrides: Partial<PostcardReceiptDto> = {}): PostcardReceipt
 describe('PostcardReceiptListPage', () => {
   beforeEach(() => {
     invokeMock.mockReset()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
   it('clears selected year when the last receipt of that year is deleted', async () => {
@@ -76,9 +76,11 @@ describe('PostcardReceiptListPage', () => {
     })
 
     render(
-      <MemoryRouter>
-        <PostcardReceiptListPage />
-      </MemoryRouter>,
+      <ConfirmDialogProvider>
+        <MemoryRouter>
+          <PostcardReceiptListPage />
+        </MemoryRouter>
+      </ConfirmDialogProvider>,
     )
 
     await user.click(await screen.findByRole('button', { name: 'フィルタを開く' }))
@@ -91,6 +93,7 @@ describe('PostcardReceiptListPage', () => {
     expect(yearSelect.value).toBe('2012')
 
     await user.click(screen.getByRole('button', { name: '削除' }))
+    await user.click(await screen.findByRole('button', { name: '確認' }))
 
     await waitFor(() => {
       expect(yearSelect.value).toBe('')
@@ -135,9 +138,11 @@ describe('PostcardReceiptListPage', () => {
     })
 
     render(
-      <MemoryRouter>
-        <PostcardReceiptListPage />
-      </MemoryRouter>,
+      <ConfirmDialogProvider>
+        <MemoryRouter>
+          <PostcardReceiptListPage />
+        </MemoryRouter>
+      </ConfirmDialogProvider>,
     )
 
     await user.click(await screen.findByRole('button', { name: 'フィルタを開く' }))
@@ -149,6 +154,7 @@ describe('PostcardReceiptListPage', () => {
     })
 
     await user.click(screen.getByRole('button', { name: '削除' }))
+    await user.click(await screen.findByRole('button', { name: '確認' }))
 
     await waitFor(() => {
       expect(screen.getByText(/受取年の取得に失敗しました/)).toBeInTheDocument()
@@ -158,5 +164,37 @@ describe('PostcardReceiptListPage', () => {
     const searchCalls = invokeMock.mock.calls.filter((c) => c[0] === 'search_postcard_receipts')
     const lastSearch = searchCalls[searchCalls.length - 1]?.[1] as { year: number | null }
     expect(lastSearch.year).toBe(2012)
+  })
+
+  it('does not delete when the confirmation dialog is cancelled', async () => {
+    const user = userEvent.setup()
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'list_postcard_receipt_years') return [2025]
+      if (cmd === 'search_postcard_receipts') {
+        return { items: [sampleDto({ received_at: '2025-01-03' })], total: 1 }
+      }
+      throw new Error(`unexpected command ${cmd}`)
+    })
+
+    render(
+      <ConfirmDialogProvider>
+        <MemoryRouter>
+          <PostcardReceiptListPage />
+        </MemoryRouter>
+      </ConfirmDialogProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('田中家')).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: '削除' }))
+    expect(
+      await screen.findByText('この受取履歴を削除しますか？一覧からは非表示になります。'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'キャンセル' }))
+
+    expect(invokeMock.mock.calls.filter((c) => c[0] === 'delete_postcard_receipt')).toHaveLength(0)
+    expect(screen.getByText('田中家')).toBeInTheDocument()
   })
 })

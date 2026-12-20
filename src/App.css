@@ -1471,3 +1471,14 @@ a.btn-icon {
   gap: 0.5rem;
 }
 
+.confirm-dialog-panel {
+  width: min(28rem, 100%);
+}
+
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { NengaTargetReviewPage } from './NengaTargetReviewPage'
+import { ConfirmDialogProvider } from '../../components/ui/ConfirmDialogProvider'
 import {
   NENGA_TARGET_REVIEW_LOAD_FAILED_MESSAGE,
   NENGA_TARGET_REVIEW_TOO_MANY_MESSAGE,
@@ -15,6 +16,16 @@ vi.mock('@tauri-apps/api/core', () => ({
 }))
 
 const invokeMock = vi.mocked(invoke)
+
+function renderReview() {
+  return render(
+    <ConfirmDialogProvider>
+      <MemoryRouter>
+        <NengaTargetReviewPage />
+      </MemoryRouter>
+    </ConfirmDialogProvider>,
+  )
+}
 
 function reviewItem(id: string, last: string) {
   return {
@@ -43,11 +54,7 @@ describe('NengaTargetReviewPage', () => {
       throw new Error(`unexpected command ${cmd}`)
     })
 
-    render(
-      <MemoryRouter>
-        <NengaTargetReviewPage />
-      </MemoryRouter>,
-    )
+    renderReview()
 
     const yamada = await screen.findByRole('checkbox', { name: '山田 太郎 様 を年賀状対象外にする' })
     const sato = screen.getByRole('checkbox', { name: '佐藤 太郎 様 を年賀状対象外にする' })
@@ -69,18 +76,13 @@ describe('NengaTargetReviewPage', () => {
 
   it('shows the empty state', async () => {
     invokeMock.mockResolvedValue([])
-    render(
-      <MemoryRouter>
-        <NengaTargetReviewPage />
-      </MemoryRouter>,
-    )
+    renderReview()
     expect(await screen.findByText('この年賀状年で、送付対象を外す候補はありません。')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '年賀状送付対象外にする' })).toBeDisabled()
   })
 
   it('shows updated and skipped counts after disable', async () => {
     const user = userEvent.setup()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'list_nenga_target_review') return [reviewItem('a1', '山田')]
       if (cmd === 'disable_nenga_send_targets') {
@@ -89,13 +91,10 @@ describe('NengaTargetReviewPage', () => {
       throw new Error(`unexpected command ${cmd}`)
     })
 
-    render(
-      <MemoryRouter>
-        <NengaTargetReviewPage />
-      </MemoryRouter>,
-    )
+    renderReview()
     await screen.findByRole('checkbox', { name: '山田 太郎 様 を年賀状対象外にする' })
     await user.click(screen.getByRole('button', { name: '年賀状送付対象外にする' }))
+    await user.click(await screen.findByRole('button', { name: '確認' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       '1 件を年賀状送付対象外にしました。2 件はすでに対象外かアーカイブ済みのため変更しませんでした。',
@@ -104,29 +103,20 @@ describe('NengaTargetReviewPage', () => {
 
   it('shows the fixed load failure message and disables the action', async () => {
     invokeMock.mockRejectedValue('ADDR_NENGA_TARGET_REVIEW_FAILED')
-    render(
-      <MemoryRouter>
-        <NengaTargetReviewPage />
-      </MemoryRouter>,
-    )
+    renderReview()
     expect(await screen.findByText(NENGA_TARGET_REVIEW_LOAD_FAILED_MESSAGE)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '年賀状送付対象外にする' })).toBeDisabled()
   })
 
   it('shows the design message when more than 2000 candidates are returned', async () => {
     invokeMock.mockRejectedValue(NENGA_TARGET_REVIEW_TOO_MANY_MESSAGE)
-    render(
-      <MemoryRouter>
-        <NengaTargetReviewPage />
-      </MemoryRouter>,
-    )
+    renderReview()
     expect(await screen.findByText(NENGA_TARGET_REVIEW_TOO_MANY_MESSAGE)).toBeInTheDocument()
     expect(screen.queryByText(NENGA_TARGET_REVIEW_LOAD_FAILED_MESSAGE)).not.toBeInTheDocument()
   })
 
   it('does not stay on the loading message when the year is cleared during submit', async () => {
     const user = userEvent.setup()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     let resolveDisable: (value: { updated_count: number; skipped_count: number }) => void = () => {}
     const disablePromise = new Promise<{ updated_count: number; skipped_count: number }>(
       (resolve) => {
@@ -139,13 +129,10 @@ describe('NengaTargetReviewPage', () => {
       throw new Error(`unexpected command ${cmd}`)
     })
 
-    render(
-      <MemoryRouter>
-        <NengaTargetReviewPage />
-      </MemoryRouter>,
-    )
+    renderReview()
     await screen.findByRole('checkbox', { name: '山田 太郎 様 を年賀状対象外にする' })
     await user.click(screen.getByRole('button', { name: '年賀状送付対象外にする' }))
+    await user.click(await screen.findByRole('button', { name: '確認' }))
 
     const year = screen.getByRole('spinbutton', { name: '年賀状年' })
     await waitFor(() => {
@@ -162,7 +149,6 @@ describe('NengaTargetReviewPage', () => {
 
   it('returns to the first page after a successful disable', async () => {
     const user = userEvent.setup()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     let listed = false
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'list_nenga_target_review') {
@@ -178,17 +164,14 @@ describe('NengaTargetReviewPage', () => {
       throw new Error(`unexpected command ${cmd}`)
     })
 
-    render(
-      <MemoryRouter>
-        <NengaTargetReviewPage />
-      </MemoryRouter>,
-    )
+    renderReview()
     await screen.findByRole('checkbox', { name: '行1 太郎 様 を年賀状対象外にする' })
     await user.click(screen.getByRole('button', { name: '次へ' }))
     await user.click(screen.getByRole('button', { name: '次へ' }))
     expect(screen.getByText('3 / 3')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '年賀状送付対象外にする' }))
+    await user.click(await screen.findByRole('button', { name: '確認' }))
     expect(await screen.findByText('1 / 2')).toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: '残1 太郎 様 を年賀状対象外にする' })).toBeInTheDocument()
   })
@@ -203,11 +186,7 @@ describe('NengaTargetReviewPage', () => {
       return [reviewItem('a1', '山田')]
     })
 
-    render(
-      <MemoryRouter>
-        <NengaTargetReviewPage />
-      </MemoryRouter>,
-    )
+    renderReview()
     expect(await screen.findByText(NENGA_TARGET_REVIEW_LOAD_FAILED_MESSAGE)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '再読み込み' }))
     expect(

@@ -6,6 +6,7 @@ import { usePostcardReceiptEditForm } from './usePostcardReceiptForm'
 import type { PostcardReceiptDto, PostcardReceiptFormValues } from './types'
 import { formValuesFromDetail, fromPostcardReceiptDtoToDetail } from './types'
 import { POSTCARD_RECEIPT_OPERATION_ERROR_MESSAGE } from './messages'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 type LoadedProps = {
   id: string
@@ -15,6 +16,7 @@ type LoadedProps = {
 
 function PostcardReceiptEditFormLoaded({ id, initialValues, expectedUpdatedAt }: LoadedProps) {
   const navigate = useNavigate()
+  const confirm = useConfirm()
 
   const handleSuccess = useMemo(
     () => () => {
@@ -26,9 +28,9 @@ function PostcardReceiptEditFormLoaded({ id, initialValues, expectedUpdatedAt }:
   // initialValues は親がロード完了後に一度だけ渡す
   const form = usePostcardReceiptEditForm(id, initialValues, expectedUpdatedAt, handleSuccess)
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (form.isDirty) {
-      const confirmed = window.confirm('編集中の内容を破棄して詳細に戻りますか？')
+      const confirmed = await confirm('編集中の内容を破棄して詳細に戻りますか？')
       if (!confirmed) return
     }
     navigate(`/receipts/${id}`)

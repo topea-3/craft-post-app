@@ -10,12 +10,14 @@ import {
   fromAddressEntryDtoToDetail,
 } from './types'
 import { ADDRESS_OPERATION_ERROR_MESSAGE } from './messages'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 import type { SenderEntryDto } from '../sender/types'
 import { formatSenderDisplayName, fromSenderEntryDto } from '../sender/types'
 
 export function AddressEntryDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const [entry, setEntry] = useState<AddressEntryDetail | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -101,7 +103,7 @@ export function AddressEntryDetailPage() {
 
   const handleArchive = async () => {
     if (!entry) return
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       'この住所録エントリをアーカイブしますか？一覧からは非表示になりますが、データは保持されます。',
     )
     if (!confirmed) return
