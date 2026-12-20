@@ -394,6 +394,19 @@ describe('PrintSelectPage nenga send target', () => {
     expect(screen.getByText('OK')).toBeInTheDocument()
   })
 
+  it('forces print mode to normal on entrance', async () => {
+    sessionStorage.setItem('printNengaSelectMode', 'unsent')
+    mockRows('nenga', [])
+    render(
+      <MemoryRouter>
+        <PrintSelectPage />
+      </MemoryRouter>,
+    )
+    await waitFor(() => {
+      expect(sessionStorage.getItem('printNengaSelectMode')).toBe('normal')
+    })
+  })
+
   it('does not apply the flag when printing mochu', async () => {
     mockRows('mochu', [])
     render(

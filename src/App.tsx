@@ -19,6 +19,7 @@ import { PostcardSendDetailPage } from './features/postcard-send/PostcardSendDet
 import { PostcardSendEditPage } from './features/postcard-send/PostcardSendEditPage'
 import { PostcardSendBulkPage } from './features/postcard-send/PostcardSendBulkPage'
 import { PrintSelectPage } from './features/print/pages/PrintSelectPage'
+import { PrintUnsentNengaPage } from './features/print/pages/PrintUnsentNengaPage'
 import { PrintTypePage } from './features/print/pages/PrintTypePage'
 import { PrintConfirmPage } from './features/print/pages/PrintConfirmPage'
 import { PrintPreviewPage } from './features/print/pages/PrintPreviewPage'
@@ -90,6 +91,7 @@ const router = createBrowserRouter([
       { path: 'sends/:id/edit', element: <PostcardSendEditPage /> },
       { path: 'print/type', element: <PrintTypePage /> },
       { path: 'print/select', element: <PrintSelectPage /> },
+      { path: 'print/unsent-nenga', element: <PrintUnsentNengaPage /> },
       { path: 'print/confirm', element: <PrintConfirmPage /> },
       { path: 'print/preview', element: <PrintPreviewPage /> },
       { path: 'settings/backup', element: <BackupPage /> },

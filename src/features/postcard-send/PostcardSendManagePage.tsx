@@ -11,6 +11,7 @@ import {
   readPrintJobDraftAddressIds,
   replacePrintJobDraftAddressIds,
   syncPrintPostcardType,
+  writePrintNengaSelectModeNormal,
 } from './printHandoff'
 import type { BulkSendLocationState, PostcardType, SendStatusFilter } from './types'
 import {
@@ -556,6 +557,7 @@ function StatusTab({ active }: { active: boolean }) {
       if (!confirmed) return
     }
     replacePrintJobDraftAddressIds(selectedIds)
+    writePrintNengaSelectModeNormal()
     clearSelection()
     if (postcardType === 'nenga' || postcardType === 'mochu') {
       syncPrintPostcardType(postcardType)

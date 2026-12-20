@@ -886,6 +886,29 @@ a.btn-icon {
   color: inherit;
 }
 
+.print-type-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.9rem;
+}
+
+.print-type-mode legend {
+  font-weight: 600;
+  color: #94a3b8;
+  font-size: 0.82rem;
+  margin-bottom: 0.25rem;
+}
+
+.print-type-mode label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 .print-type-footer {
   justify-content: flex-end;
   margin-top: 0.5rem;

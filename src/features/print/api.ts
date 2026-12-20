@@ -9,12 +9,15 @@ import type {
   ResolvePrintJobItemsDto,
   SenderPrintSnapshot,
   SenderPrintSnapshotDto,
+  UnsentNengaFromReceiptItem,
+  UnsentNengaFromReceiptResultDto,
 } from './types'
 import {
   fromAddressPrintSnapshotDto,
   fromPrintLayoutPreferenceDto,
   fromResolvePrintJobItemsDto,
   fromSenderPrintSnapshotDto,
+  fromUnsentNengaFromReceiptItemDto,
   toAddressPrintSnapshotDto,
   toSenderPrintSnapshotDto,
 } from './types'
@@ -115,6 +118,30 @@ export async function listMochuReceiptAddressEntryIds(receiptYear: number): Prom
 
 export async function listNengaSendExcludedAddressEntryIds(): Promise<string[]> {
   return invoke<string[]>('list_nenga_send_excluded_address_entry_ids')
+}
+
+export async function listUnsentNengaFromReceipts(): Promise<{
+  year: number
+  items: UnsentNengaFromReceiptItem[]
+}> {
+  const dto = await invoke<UnsentNengaFromReceiptResultDto>('list_unsent_nenga_from_receipts')
+  return {
+    year: dto.year,
+    items: (dto.items ?? []).map(fromUnsentNengaFromReceiptItemDto),
+  }
+}
+
+export type NengaSendTargetUpdateResult = {
+  updated_count: number
+  skipped_count: number
+}
+
+export async function enableNengaSendTargets(ids: string[]): Promise<NengaSendTargetUpdateResult> {
+  return invoke<NengaSendTargetUpdateResult>('enable_nenga_send_targets', { ids })
+}
+
+export async function disableNengaSendTargets(ids: string[]): Promise<NengaSendTargetUpdateResult> {
+  return invoke<NengaSendTargetUpdateResult>('disable_nenga_send_targets', { ids })
 }
 
 export type CreatePostcardSendsBatchResult = {
