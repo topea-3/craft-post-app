@@ -10,12 +10,68 @@ use crate::domain::address::address_entry_repository::{
   DbCoRecipientRow, Pagination, SortKey, SortOrder, UnsentNengaFromReceiptRow,
 };
 use crate::infrastructure::sql_like::escape_like_pattern;
-use crate::infrastructure::sql_query::{audited_query, push_in_binds};
+use crate::infrastructure::sql_query::push_in_binds;
 
-pub(crate) const ADDRESS_ENTRY_SELECT_LIST: &str = "\
-id, primary_last, primary_first, primary_kana_last, primary_kana_first, \
+macro_rules! address_entry_select_list {
+  () => {
+    "id, primary_last, primary_first, primary_kana_last, primary_kana_first, \
 honorific, postal_code, prefecture, city, street, building, memo, \
-nenga_send_target, archived_at, created_at, updated_at";
+nenga_send_target, archived_at, created_at, updated_at"
+  };
+}
+
+pub(crate) const ADDRESS_ENTRY_SELECT_LIST: &str = address_entry_select_list!();
+
+const FIND_ADDRESS_BY_ID_SQL: &str = concat!(
+  "SELECT ",
+  address_entry_select_list!(),
+  " FROM address_entries WHERE id = ?"
+);
+
+const LIST_ACTIVE_ADDRESS_SQL: &str = concat!(
+  "SELECT ",
+  address_entry_select_list!(),
+  " FROM address_entries \
+   WHERE archived_at IS NULL \
+   ORDER BY \
+     COALESCE(primary_kana_last, primary_last) ASC, \
+     COALESCE(primary_kana_first, primary_first) ASC, \
+     id ASC \
+   LIMIT ? OFFSET ?"
+);
+
+const LIST_NENGA_TARGET_REVIEW_SQL: &str = concat!(
+  "SELECT ",
+  address_entry_select_list!(),
+  " FROM address_entries \
+   WHERE archived_at IS NULL \
+     AND nenga_send_target = 1 \
+     AND NOT EXISTS ( \
+       SELECT 1 FROM postcard_receipts r \
+       WHERE r.address_entry_id = address_entries.id \
+         AND r.deleted_at IS NULL \
+         AND r.category = 'mochu' \
+         AND r.receipt_year = ? \
+     ) \
+     AND NOT EXISTS ( \
+       SELECT 1 FROM postcard_receipts r \
+       WHERE r.address_entry_id = address_entries.id \
+         AND r.deleted_at IS NULL \
+         AND r.category = 'nenga' \
+         AND r.receipt_year = ? \
+     ) \
+   ORDER BY \
+     COALESCE(primary_kana_last, primary_last) ASC, \
+     COALESCE(primary_kana_first, primary_first) ASC, \
+     id ASC \
+   LIMIT ?"
+);
+
+const SEARCH_ADDRESS_SQL: &str = concat!(
+  "SELECT ",
+  address_entry_select_list!(),
+  " FROM address_entries WHERE 1 = 1"
+);
 
 pub(crate) fn db_address_entry_row_from(row: &sqlx::sqlite::SqliteRow) -> DbAddressEntryRow {
   DbAddressEntryRow {
@@ -281,12 +337,10 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
   ) -> Result<Option<AddressEntry>, AddressRepositoryError> {
     let id_str = id.as_uuid().to_string();
 
-    let row = audited_query(format!(
-      "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE id = ?"
-    ))
-    .bind(&id_str)
-    .fetch_optional(&self.pool)
-    .await?;
+    let row = sqlx::query(FIND_ADDRESS_BY_ID_SQL)
+      .bind(&id_str)
+      .fetch_optional(&self.pool)
+      .await?;
 
     let Some(row) = row else {
       return Ok(None);
@@ -338,20 +392,11 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
     &self,
     pagination: Pagination,
   ) -> Result<Vec<AddressEntry>, AddressRepositoryError> {
-    let rows = audited_query(format!(
-      "SELECT {ADDRESS_ENTRY_SELECT_LIST} \
-       FROM address_entries \
-       WHERE archived_at IS NULL \
-       ORDER BY \
-         COALESCE(primary_kana_last, primary_last) ASC, \
-         COALESCE(primary_kana_first, primary_first) ASC, \
-         id ASC \
-       LIMIT ? OFFSET ?"
-    ))
-    .bind(pagination.limit)
-    .bind(pagination.offset)
-    .fetch_all(&self.pool)
-    .await?;
+    let rows = sqlx::query(LIST_ACTIVE_ADDRESS_SQL)
+      .bind(pagination.limit)
+      .bind(pagination.offset)
+      .fetch_all(&self.pool)
+      .await?;
 
     build_entries_with_co_recipients(rows, &self.pool).await
   }
@@ -372,9 +417,7 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
       .await?
       .get("cnt");
 
-    let mut list_qb = sqlx::QueryBuilder::new(format!(
-      "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE 1 = 1"
-    ));
+    let mut list_qb = sqlx::QueryBuilder::new(SEARCH_ADDRESS_SQL);
     push_address_search_filters(&mut list_qb, &query);
     list_qb.push(" ORDER BY ");
     list_qb.push(order_clause);
@@ -419,32 +462,7 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
     limit: i64,
   ) -> Result<Vec<AddressEntry>, AddressRepositoryError> {
     let mochu_year = nenga_year - 1;
-    let sql = format!(
-      "SELECT {ADDRESS_ENTRY_SELECT_LIST} \
-       FROM address_entries \
-       WHERE archived_at IS NULL \
-         AND nenga_send_target = 1 \
-         AND NOT EXISTS ( \
-           SELECT 1 FROM postcard_receipts r \
-           WHERE r.address_entry_id = address_entries.id \
-             AND r.deleted_at IS NULL \
-             AND r.category = 'mochu' \
-             AND r.receipt_year = ? \
-         ) \
-         AND NOT EXISTS ( \
-           SELECT 1 FROM postcard_receipts r \
-           WHERE r.address_entry_id = address_entries.id \
-             AND r.deleted_at IS NULL \
-             AND r.category = 'nenga' \
-             AND r.receipt_year = ? \
-         ) \
-       ORDER BY \
-         COALESCE(primary_kana_last, primary_last) ASC, \
-         COALESCE(primary_kana_first, primary_first) ASC, \
-         id ASC \
-       LIMIT ?"
-    );
-    let rows = audited_query(sql)
+    let rows = sqlx::query(LIST_NENGA_TARGET_REVIEW_SQL)
       .bind(mochu_year)
       .bind(nenga_year)
       .bind(limit)
