@@ -28,12 +28,14 @@ import {
   PRINT_NO_VALID_ITEMS_MESSAGE,
   PRINT_OPERATION_ERROR_MESSAGE,
   PRINT_RESOLVE_INVALID_MESSAGE,
+  PRINT_SELECT_EMPTY_MESSAGE,
   PRINT_SELECT_MAX_MESSAGE,
   PRINT_UNSENT_NENGA_EMPTY_MESSAGE,
   PRINT_UNSENT_NENGA_EXCLUDED_BANNER,
   PRINT_UNSENT_NENGA_LOAD_FAILED_MESSAGE,
   PRINT_UNSENT_NENGA_NONE_CREATABLE_MESSAGE,
   PRINT_UNSENT_NENGA_TARGET_UPDATE_FAILED_MESSAGE,
+  PRINT_UNSENT_NENGA_TOO_MANY_MESSAGE,
 } from '../messages'
 import {
   excludedAlertLabel,
@@ -148,6 +150,12 @@ export function PrintUnsentNengaPage() {
           navigate('/print/type', { replace: true })
           return
         }
+        if (message.includes(PRINT_UNSENT_NENGA_TOO_MANY_MESSAGE)) {
+          setLoadError(PRINT_UNSENT_NENGA_TOO_MANY_MESSAGE)
+          setRows([])
+          setSelectedIds([])
+          return
+        }
         console.error('list_unsent_nenga_from_receipts failed:', e)
         setLoadError(PRINT_UNSENT_NENGA_LOAD_FAILED_MESSAGE)
         setRows([])
@@ -253,26 +261,31 @@ export function PrintUnsentNengaPage() {
     }
   }
 
+  const creatableSelectedIds = selectedIds.filter((id) => {
+    const row = rows.find((item) => item.id === id)
+    return row != null && isCreatable(row)
+  })
+
   const handleProceed = async () => {
-    if (loading || loadError) return
-    if (selectedIds.length === 0) {
-      setBannerError('1 件以上選択してください。')
+    if (loading || loadError || updatingIds.size > 0) return
+    if (creatableSelectedIds.length === 0) {
+      setBannerError(PRINT_SELECT_EMPTY_MESSAGE)
       return
     }
-    if (selectedIds.length > MAX_PRINT_SELECTION) {
+    if (creatableSelectedIds.length > MAX_PRINT_SELECTION) {
       setBannerError(PRINT_SELECT_MAX_MESSAGE)
       return
     }
     setResolving(true)
     setBannerError(null)
     try {
-      const result = await resolvePrintJobItems(selectedIds)
+      const result = await resolvePrintJobItems(creatableSelectedIds)
       if (result.items.length === 0) {
         setExcludedAlerts(result.excludedAlerts)
         setBannerError(PRINT_NO_VALID_ITEMS_MESSAGE)
         return
       }
-      writePrintJobDraftIds(selectedIds)
+      writePrintJobDraftIds(creatableSelectedIds)
       setExcludedAlerts(result.excludedAlerts)
       navigate('/print/confirm', {
         state: { items: result.items, excludedAlerts: result.excludedAlerts },
@@ -293,7 +306,12 @@ export function PrintUnsentNengaPage() {
   }
 
   const proceedDisabled =
-    resolving || loading || Boolean(loadError) || selectedCount === 0 || selectedCount > MAX_PRINT_SELECTION
+    resolving ||
+    loading ||
+    updatingIds.size > 0 ||
+    Boolean(loadError) ||
+    creatableSelectedIds.length === 0 ||
+    creatableSelectedIds.length > MAX_PRINT_SELECTION
 
   return (
     <div className="print-page">
@@ -318,11 +336,11 @@ export function PrintUnsentNengaPage() {
         loadError ||
         hasExcludedRows ||
         excludedAlerts.length > 0 ||
-        selectedCount > MAX_PRINT_SELECTION) && (
+        creatableSelectedIds.length > MAX_PRINT_SELECTION) && (
         <div className="print-alert" role="status">
           {loadError && <p>{loadError}</p>}
           {bannerError && <p>{bannerError}</p>}
-          {selectedCount > MAX_PRINT_SELECTION && !bannerError ? (
+          {creatableSelectedIds.length > MAX_PRINT_SELECTION && !bannerError ? (
             <p>{PRINT_SELECT_MAX_MESSAGE}</p>
           ) : null}
           {!loadError && hasExcludedRows ? (
@@ -353,7 +371,7 @@ export function PrintUnsentNengaPage() {
                   ref={headerCheckRef}
                   type="checkbox"
                   checked={allCreatableSelected}
-                  disabled={creatableIds.length === 0}
+                  disabled={creatableIds.length === 0 || updatingIds.size > 0 || resolving}
                   onChange={handleToggleAllCreatable}
                   aria-label="作成できる宛名をすべて選択"
                 />
@@ -376,7 +394,7 @@ export function PrintUnsentNengaPage() {
                     <input
                       type="checkbox"
                       checked={checked}
-                      disabled={!creatable || updating}
+                      disabled={!creatable || updating || resolving}
                       onChange={() => handleToggleCreate(row.id)}
                       aria-label={`${formatDisplayName(row.primaryName, row.coRecipients)} を選択`}
                     />
@@ -385,7 +403,7 @@ export function PrintUnsentNengaPage() {
                     <input
                       type="checkbox"
                       checked={!row.nengaSendTarget}
-                      disabled={updating}
+                      disabled={updating || resolving}
                       onChange={(e) => {
                         void handleToggleTargetOff(row.id, e.target.checked)
                       }}

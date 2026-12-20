@@ -54,6 +54,8 @@ export const PRINT_UNSENT_NENGA_NONE_CREATABLE_MESSAGE =
   '作成できる宛名はありません。対象外・喪中・差出人を確認してください。'
 export const PRINT_UNSENT_NENGA_LOAD_FAILED_MESSAGE =
   '出し忘れ一覧の取得に失敗しました。時間をおいて再度お試しください。'
+export const PRINT_UNSENT_NENGA_TOO_MANY_MESSAGE =
+  '作成できる候補が 2000 件を超えています。条件を確認してください。'
 export const PRINT_UNSENT_NENGA_TARGET_UPDATE_FAILED_MESSAGE =
   '年賀状送付対象の更新に失敗しました。時間をおいて再度お試しください。'
 export const PRINT_UNSENT_NENGA_EXCLUDED_BANNER =

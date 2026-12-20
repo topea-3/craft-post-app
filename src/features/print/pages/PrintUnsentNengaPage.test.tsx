@@ -9,6 +9,7 @@ import {
   PRINT_SELECT_MAX_MESSAGE,
   PRINT_UNSENT_NENGA_EMPTY_MESSAGE,
   PRINT_UNSENT_NENGA_LOAD_FAILED_MESSAGE,
+  PRINT_UNSENT_NENGA_TOO_MANY_MESSAGE,
 } from '../messages'
 import type { UnsentNengaFromReceiptItemDto } from '../types'
 
@@ -149,6 +150,60 @@ describe('PrintUnsentNengaPage', () => {
     })
     expect(screen.getByRole('checkbox', { name: '宛名1 太郎 を選択' })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: '宛名2 太郎 を選択' })).toBeChecked()
+  })
+
+  it('does not resolve print items while a 対象外 toggle is in flight', async () => {
+    const user = userEvent.setup()
+    let releaseDisable = () => {}
+    const disableGate = new Promise<void>((resolve) => {
+      releaseDisable = () => {
+        resolve()
+      }
+    })
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'resolve_send_year') return { kind: 'year', year: 2026 }
+      if (cmd === 'list_unsent_nenga_from_receipts') {
+        return { year: 2026, items: [item('ok', '山田')] }
+      }
+      if (cmd === 'disable_nenga_send_targets') {
+        await disableGate
+        return { updated_count: 1, skipped_count: 0 }
+      }
+      if (cmd === 'resolve_print_job_items') {
+        throw new Error('resolve_print_job_items must not run during toggle')
+      }
+      throw new Error(`unexpected command ${cmd}`)
+    })
+    renderUnsent()
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: '山田 太郎 を選択' })).toBeChecked()
+    })
+    await user.click(screen.getByRole('checkbox', { name: '年賀状送付対象外' }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '確認へ進む →' })).toBeDisabled()
+    })
+    await user.click(screen.getByRole('button', { name: '確認へ進む →' }))
+    expect(invokeMock.mock.calls.some(([cmd]) => cmd === 'resolve_print_job_items')).toBe(false)
+    releaseDisable()
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: '山田 太郎 を選択' })).not.toBeChecked()
+    })
+  })
+
+  it('shows the 2000 creatable validation message', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'resolve_send_year') return { kind: 'year', year: 2026 }
+      if (cmd === 'list_unsent_nenga_from_receipts') {
+        throw PRINT_UNSENT_NENGA_TOO_MANY_MESSAGE
+      }
+      throw new Error(`unexpected command ${cmd}`)
+    })
+    renderUnsent()
+    await waitFor(() => {
+      expect(screen.getByText(PRINT_UNSENT_NENGA_TOO_MANY_MESSAGE)).toBeInTheDocument()
+    })
+    expect(screen.queryByText(PRINT_UNSENT_NENGA_LOAD_FAILED_MESSAGE)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '確認へ進む →' })).toBeDisabled()
   })
 
   it('blocks proceed when the list fails and shows empty state', async () => {
