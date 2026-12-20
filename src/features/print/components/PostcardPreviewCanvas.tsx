@@ -12,6 +12,7 @@ import type { PrintLayerId } from '../layout/printLayers'
 import { isPostalLayer } from '../layout/printLayers'
 import {
   appendCoRecipientJoinMarks,
+  convertAddressHyphensForPrint,
   isSenderContentLayer,
   isVerticalDashChar,
   NAME_PART_GAP_MM,
@@ -36,9 +37,21 @@ function buildLayerContents(item: PrintJobItem): LayerContent[] {
   const { address, sender } = item
   let contents: LayerContent[] = [
     { id: 'recipient.postalCode', text: address.postalCode, hiddenByRule: false },
-    { id: 'recipient.address1', text: address.addressLine1, hiddenByRule: false },
-    { id: 'recipient.address2', text: address.addressLine2, hiddenByRule: !address.addressLine2 },
-    { id: 'recipient.address3', text: address.addressLine3, hiddenByRule: !address.addressLine3 },
+    {
+      id: 'recipient.address1',
+      text: convertAddressHyphensForPrint(address.addressLine1),
+      hiddenByRule: false,
+    },
+    {
+      id: 'recipient.address2',
+      text: convertAddressHyphensForPrint(address.addressLine2),
+      hiddenByRule: !address.addressLine2,
+    },
+    {
+      id: 'recipient.address3',
+      text: convertAddressHyphensForPrint(address.addressLine3),
+      hiddenByRule: !address.addressLine3,
+    },
     { id: 'recipient.primaryLast', text: address.primaryLast, hiddenByRule: false },
     { id: 'recipient.primaryFirst', text: address.primaryFirst, hiddenByRule: false },
     {
@@ -74,9 +87,21 @@ function buildLayerContents(item: PrintJobItem): LayerContent[] {
 
   contents.push(
     { id: 'sender.postalCode', text: sender.postalCode, hiddenByRule: false },
-    { id: 'sender.address1', text: sender.addressLine1, hiddenByRule: false },
-    { id: 'sender.address2', text: sender.addressLine2, hiddenByRule: !sender.addressLine2 },
-    { id: 'sender.address3', text: sender.addressLine3, hiddenByRule: !sender.addressLine3 },
+    {
+      id: 'sender.address1',
+      text: convertAddressHyphensForPrint(sender.addressLine1),
+      hiddenByRule: false,
+    },
+    {
+      id: 'sender.address2',
+      text: convertAddressHyphensForPrint(sender.addressLine2),
+      hiddenByRule: !sender.addressLine2,
+    },
+    {
+      id: 'sender.address3',
+      text: convertAddressHyphensForPrint(sender.addressLine3),
+      hiddenByRule: !sender.addressLine3,
+    },
     { id: 'sender.primaryLast', text: sender.primaryLast, hiddenByRule: false },
     { id: 'sender.primaryFirst', text: sender.primaryFirst, hiddenByRule: false },
   )
