@@ -135,16 +135,9 @@ pub async fn open_incoming_pool(path: &Path) -> Result<SqlitePool, sqlx::Error> 
     .pragma("trusted_schema", "OFF");
   let pool = SqlitePoolOptions::new()
     .max_connections(1)
+    .after_connect(|conn, _meta| Box::pin(async move { harden_connection(conn).await }))
     .connect_with(options)
     .await?;
-  {
-    let mut connection = pool.acquire().await?;
-    if let Err(error) = harden_connection(&mut connection).await {
-      drop(connection);
-      pool.close().await;
-      return Err(error);
-    }
-  }
   if let Err(error) = sqlx::migrate!().run(&pool).await {
     pool.close().await;
     return Err(sqlx::Error::from(error));
@@ -238,13 +231,53 @@ mod tests {
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("craft_post.db");
     let pool = open_pool(&path, true).await.unwrap();
+    assert_pool_hardened(&pool).await;
+    pool.close().await;
+    let _ = fs::remove_dir_all(dir);
+  }
+
+  #[tokio::test]
+  async fn open_incoming_pool_hardens_connections() {
+    let dir = std::env::temp_dir().join(format!("craft-post-incoming-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("craft_post.db");
+    let created = open_pool(&path, true).await.unwrap();
+    created.close().await;
+    let pool = open_incoming_pool(&path).await.unwrap();
+    assert_pool_hardened(&pool).await;
+    pool.close().await;
+    let _ = fs::remove_dir_all(dir);
+  }
+
+  async fn assert_pool_hardened(pool: &SqlitePool) {
     let trusted: i64 = sqlx::query("PRAGMA trusted_schema")
-      .fetch_one(&pool)
+      .fetch_one(pool)
       .await
       .unwrap()
       .get(0);
     assert_eq!(trusted, 0);
-    pool.close().await;
-    let _ = fs::remove_dir_all(dir);
+
+    let load_extension = sqlx::query("SELECT load_extension('nonexistent')")
+      .fetch_one(pool)
+      .await;
+    assert!(
+      load_extension.is_err(),
+      "load_extension should be unavailable on a hardened connection"
+    );
+
+    let mut connection = pool.acquire().await.unwrap();
+    let mut handle = connection.lock_handle().await.unwrap();
+    let raw = handle.as_raw_handle().as_ptr();
+    let mut defensive = 0;
+    let rc = unsafe {
+      libsqlite3_sys::sqlite3_db_config(
+        raw,
+        libsqlite3_sys::SQLITE_DBCONFIG_DEFENSIVE,
+        -1,
+        &mut defensive,
+      )
+    };
+    assert_eq!(rc, libsqlite3_sys::SQLITE_OK);
+    assert_eq!(defensive, 1);
   }
 }
