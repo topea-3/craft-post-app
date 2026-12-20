@@ -24,22 +24,14 @@ import { PrintTypePage } from './features/print/pages/PrintTypePage'
 import { PrintConfirmPage } from './features/print/pages/PrintConfirmPage'
 import { PrintPreviewPage } from './features/print/pages/PrintPreviewPage'
 import { BackupPage } from './features/backup/BackupPage'
+import { HelpPage } from './features/help/HelpPage'
 import { UpdateChecker } from './features/update/UpdateChecker'
 import { ConfirmDialogProvider } from './components/ui/ConfirmDialogProvider'
 import { ConfirmRouteCancel } from './components/ui/ConfirmRouteCancel'
+import { appNavigationItems } from './appNavigation'
 
 function AppLayout() {
-  const navigationItems = [
-    { to: '/addresses', label: '住所録一覧' },
-    { to: '/addresses/new', label: '住所録新規作成' },
-    { to: '/senders', label: '差出人一覧' },
-    { to: '/senders/new', label: '差出人新規作成' },
-    { to: '/receipts', label: '受取履歴一覧' },
-    { to: '/receipts/new', label: '受取履歴新規作成' },
-    { to: '/sends', label: '送付履歴' },
-    { to: '/print/type', label: '宛名印刷' },
-    { to: '/settings/backup', label: 'バックアップ' },
-  ]
+  const navigationItems = appNavigationItems
 
   return (
     <div className="app-layout">
@@ -98,6 +90,7 @@ const router = createBrowserRouter([
       { path: 'print/confirm', element: <PrintConfirmPage /> },
       { path: 'print/preview', element: <PrintPreviewPage /> },
       { path: 'settings/backup', element: <BackupPage /> },
+      { path: 'help', element: <HelpPage /> },
     ],
   },
 ])
