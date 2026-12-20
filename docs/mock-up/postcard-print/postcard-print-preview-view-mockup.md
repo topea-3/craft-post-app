@@ -4,6 +4,7 @@
 - **画面名**: 印刷プレビュー・レイアウト調整
 - **設計書**: [postcard-address-print-v1-design.md](../../design/postcard-address-print-v1-design.md)
 - **TOP-34**: [mochu-print-exclusion-v1-design.md](../../design/mochu-print-exclusion-v1-design.md) — 種別は固定表示。保存ボタン文言変更。テスト印刷時は送付スキップ
+- **TOP-49**: 出し忘れモードの戻り先・再入場先は PRT001 ではなく PRT001U
 
 ---
 
@@ -12,6 +13,7 @@
 ```
 +------------------------------------------------------------------+
 | [← 戻る]  印刷プレビュー    種別: 年賀状  [基準に戻す] [印刷]      |
+| （戻る先は通常 PRT001。出し忘れモードなら PRT001U）                 |
 +------------------------------------------------------------------+
 | （テスト印刷期間かつ年賀状のとき）                                  |
 | ℹ 現在はテスト印刷期間です。印刷はできますが、送付履歴は作成されません。 |
@@ -44,6 +46,8 @@
 | 印刷 | 全件再スナップショット → **新規 `printJobId` 発行** → PDF 生成 → `create_postcard_sends_batch`（テスト印刷時は skipped）→ **INSERT 成功または skipped 後**に `printJobId` 破棄 → PDF 保存 / OS 印刷（任意） |
 | 再試行 | INSERT 失敗時のみ表示（skipped は対象外）。PDF 再生成なし・同一 `printJobId` で `create_postcard_sends_batch` のみ。印刷/再試行は実行中 disabled |
 | ページ送り | 一括時。宛名ごとに紐づき差出人が異なる |
+| ← 戻る | `printNengaSelectMode === unsent` なら PRT001U、それ以外は PRT001 |
+| キャンセル | draft とモードを破棄する |
 
 ---
 

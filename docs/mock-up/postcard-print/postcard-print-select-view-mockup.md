@@ -5,6 +5,7 @@
 - **設計書**: [postcard-address-print-v1-design.md](../../design/postcard-address-print-v1-design.md)
 - **TOP-34**: [mochu-print-exclusion-v1-design.md](../../design/mochu-print-exclusion-v1-design.md) — 入場は PRT000 経由。喪中状態・テスト印刷 Info・ボタン「確認へ進む」
 - **TOP-35**: [nenga-send-target-v1-design.md](../../design/nenga-send-target-v1-design.md) — 年賀状では `nengaSendTarget = false` を状態「対象外」・選択不可。テスト印刷期間も含む。喪中印刷ではフラグを見ない
+- **TOP-49**: 出し忘れ分の選択は本画面ではなく [PRT001U](./postcard-print-unsent-nenga-select-view-mockup.md)。本画面の候補条件は変えない
 
 ---
 
@@ -48,7 +49,8 @@
 | 状態「対象外」 | 種別が年賀状のとき（テスト印刷期間を含む）、`nengaSendTarget = false` → **チェック不可**。喪中印刷では適用しない。取得失敗時は選択追加と進行を止める。ラベル優先は 喪中 > 対象外 > 除外 |
 | 確認へ進む | 有効 1 件以上必須。`resolve_print_job_items` を呼び出し。**AddressEntry archived / not found が混入していればコマンド失敗**（PRT002 へ進まない） |
 | 除外アラート | 差出人除外・喪中に応じ表示。住所録編集（差出人リンク）への導線 1 行 |
-| キャンセル | `printJobDraft` を破棄して離脱 |
+| 入場 | `printNengaSelectMode` を `normal` に固定する |
+| キャンセル | `printJobDraft` と `printNengaSelectMode` を破棄して離脱 |
 
 ---
 

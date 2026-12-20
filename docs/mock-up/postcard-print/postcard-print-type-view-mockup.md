@@ -3,6 +3,7 @@
 - **画面 ID**: `PRT000`
 - **画面名**: 印刷するはがきの種類
 - **設計書**: [mochu-print-exclusion-v1-design.md](../../design/mochu-print-exclusion-v1-design.md)
+- **TOP-49**: [unsent-nenga-from-receipt-design.md](../../design/unsent-nenga-from-receipt-design.md) — 年賀状かつ送付年が決まるとき、「出し忘れ分を作成」を選べる
 - **上書き**: 旧 FR-09（PRT003 で種別確定）を本画面に移す
 
 ---
@@ -19,6 +20,12 @@
 | 種別 *                                                             |
 | [ 年賀状            ▼ ]                                            |
 |   選択肢: 年賀状 / 喪中はがき                                       |
+| （年賀状かつ送付年が決まるとき）                                    |
+| 作成方法                                                            |
+| (•) 通常の宛名選択                                                  |
+| ( ) 出し忘れ分を作成                                                |
+| （テスト印刷の年賀状のとき）                                        |
+| 出し忘れ分の作成は、年賀状の送付年が決まる期間だけ使えます。         |
 +------------------------------------------------------------------+
 |                         [キャンセル]  [宛名選択画面へ →]            |
 +------------------------------------------------------------------+
@@ -30,14 +37,16 @@
 
 | 操作 | 挙動 |
 |------|------|
-| 入場 | デフォルト `nenga`。`sessionStorage.printPostcardType` があれば復元 |
-| 種別変更 | `printPostcardType` を更新。`resolve_send_year` で Info 表示を切替 |
-| 宛名選択画面へ | `/print/select` へ遷移 |
-| キャンセル | 印刷フロー離脱（draft 破棄は PRT001 方針に準拠） |
+| 入場 | デフォルト `nenga`。`sessionStorage.printPostcardType` があれば復元。作成方法は `printNengaSelectMode` から復元する。喪中またはテスト印刷ならモードを `normal` に戻す |
+| 種別変更 | `printPostcardType` を更新。`resolve_send_year` で Info 表示を切替。喪中にしたらモードを `normal` に戻す |
+| 作成方法 | 年賀状かつ送付年が決まるときだけ出す。ラジオ変更時は `printJobDraft` を空にする |
+| 宛名選択画面へ | 通常は `/print/select`。出し忘れは `/print/unsent-nenga`。押下時に `printNengaSelectMode` をラジオの値で上書きする。出し忘れのときだけ `printJobDraft` を空にする。通常、喪中、テスト印刷では draft を残す |
+| キャンセル | draft とモードを破棄して印刷フローを離脱する |
 
 ---
 
 ## 3. 遷移
 
 - アプリの印刷入口 → 本画面
-- 本画面 → PRT001
+- SND005「選択して印刷」→ draft を置換し、`printNengaSelectMode=normal` を書いて本画面
+- 本画面 → PRT001（通常）または PRT001U（出し忘れ）

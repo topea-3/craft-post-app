@@ -66,7 +66,7 @@
 | FR-10 | マニフェストではなく、バックアップ内 `_sqlx_migrations` の実 version がアプリの最新より新しいときは置き換えない。マニフェストと実 version が違えば拒否する |
 | FR-11 | 実 version がアプリと同じか古いときは、稼働中 DB を触る前に検証済みの一時ファイルへ前方マイグレーションし、成功したときだけ置き換える。同じ version では追加の適用は無い |
 | FR-12 | 置き換えに失敗したとき、または起動時に中断跡があるときは、置換前の DB に戻す |
-| FR-13 | 復元成功後、`reload` の前に `sessionStorage.clear()` する。現行の `printJobDraft` と `printPostcardType` を含む。消したあと `craftPostRestoreNotice=ok` だけ書き戻して再読み込みし、復元した旨を一度だけ出す |
+| FR-13 | 復元成功後、`reload` の前に `sessionStorage.clear()` する。現行の `printJobDraft`、`printPostcardType`、`printNengaSelectMode` を含む。消したあと `craftPostRestoreNotice=ok` だけ書き戻して再読み込みし、復元した旨を一度だけ出す |
 | FR-14 | パスワードとファイル本文はログに出さない |
 
 ### 非機能要件
@@ -106,7 +106,7 @@
 | コマンド | `State<'_, SqlitePool>` を各コマンドが直接受ける | `AppDb` の read guard を、クエリが終わるまで保持する形に変える |
 | ファイルダイアログ | `tauri-plugin-dialog` は未導入。PDF は WebView のダウンロード | 保存・選択ダイアログと capability を追加する |
 | 画面 | サイドメニューにバックアップが無い | `/settings/backup` を追加する |
-| 印刷の画面状態 | `sessionStorage` の `printJobDraft` と `printPostcardType`。`reload` では残る | 復元成功時に `sessionStorage.clear()` し、`craftPostRestoreNotice=ok` だけ書き戻してから reload する |
+| 印刷の画面状態 | `sessionStorage` の `printJobDraft`、`printPostcardType`、`printNengaSelectMode`。`reload` では残る | 復元成功時に `sessionStorage.clear()` し、`craftPostRestoreNotice=ok` だけ書き戻してから reload する |
 | 最新スキーマ | `0009_add_nenga_send_target.sql` | 互換判定はファイル名の固定値ではなく、バイナリに含まれるマイグレータの最大 version |
 
 ### ギャップ
@@ -469,7 +469,7 @@ Rust の一時ディレクトリで行う。UI の見た目より、ファイル
 フロントは次を見る。
 
 - パスワード確認の不一致（NFC 前の差を含む）ではコマンドを呼ばない
-- 復元成功で `printJobDraft` と `printPostcardType` が消え、`craftPostRestoreNotice` だけが残り、再表示で「バックアップから復元しました。」が出る
+- 復元成功で `printJobDraft`、`printPostcardType`、`printNengaSelectMode` が消え、`craftPostRestoreNotice` だけが残り、再表示で「バックアップから復元しました。」が出る
 - 内容確認のあいだ「確認しています」で画面全体が止まる
 - ファイルを選び直すと、パスワードと確認チェックが初期化される
 - 誤パスワードのあと、同じファイルで再入力できる

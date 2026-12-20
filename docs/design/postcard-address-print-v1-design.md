@@ -276,18 +276,21 @@ PDF 生成は**フロント**。Tauri はデータ解決・永続化・送付記
 
 | 画面 ID | 名称 | パス（案） | 概要 |
 |---------|------|-----------|------|
+| PRT000 | 印刷種別選択 | `/print/type` | 種別を確定する。年賀状かつ送付年決定時は出し忘れモードも選べる（TOP-49） |
 | PRT001 | 印刷対象選択 | `/print/select` | 住所録一覧から複数選択（最大 200） |
+| PRT001U | 出し忘れ分の作成 | `/print/unsent-nenga` | 受取済み・未送付の年賀状候補を選ぶ（TOP-49） |
 | PRT002 | 差出人確認 | `/print/confirm` | 紐づき差出人の読み取り専用確認（省略可） |
-| PRT003 | プレビュー・調整 | `/print/preview` | 種別セレクト、HTML プレビュー、調整、PDF 生成 |
+| PRT003 | プレビュー・調整 | `/print/preview` | 種別は固定表示、HTML プレビュー、調整、PDF 生成 |
 
-モック: [PRT001](../mock-up/postcard-print/postcard-print-select-view-mockup.md) / [PRT002](../mock-up/postcard-print/postcard-print-confirm-view-mockup.md) / [PRT003](../mock-up/postcard-print/postcard-print-preview-view-mockup.md)
+モック: [PRT000](../mock-up/postcard-print/postcard-print-type-view-mockup.md) / [PRT001](../mock-up/postcard-print/postcard-print-select-view-mockup.md) / [PRT001U](../mock-up/postcard-print/postcard-print-unsent-nenga-select-view-mockup.md) / [PRT002](../mock-up/postcard-print/postcard-print-confirm-view-mockup.md) / [PRT003](../mock-up/postcard-print/postcard-print-preview-view-mockup.md)
 
 **ジョブ状態 / sessionStorage キー**:
 
 | キー | 内容 | 寿命 |
 |------|------|------|
-| `printJobDraft` | `PrintJobDraft`（選択 ID・除外アラートのみ。`postcardType` / `printJobId` は含めない） | フロー中。リフレッシュ時は PRT001 へ戻す。[キャンセル] で破棄 |
+| `printJobDraft` | `PrintJobDraft`（選択 ID・除外アラートのみ。`postcardType` / `printJobId` は含めない） | フロー中。SND005 は置換して書く。PRT000 の通常進行では残す。出し忘れ進行とラジオ変更では空にする。リフレッシュ時は通常 PRT001、出し忘れなら PRT001U へ戻す。[キャンセル] で破棄 |
 | `printPostcardType` | 直前の `PostcardType`（FR-09 復元用） | セッション。`printJobDraft` と独立 |
+| `printNengaSelectMode` | `normal` または `unsent`（TOP-49） | SND005 手渡しと PRT001 入場で `normal`。PRT000 で確定。キャンセル・印刷成功で破棄。不正値は `normal` |
 
 `printJobId` の発行・破棄は §5.1.3 の寿命定義に従う（PDF 失敗時破棄 / INSERT 成功後破棄）。INSERT 失敗中の UUID は React メモリのみ（`printJobPendingId` の sessionStorage 永続化は v1 非採用）。
 
@@ -298,7 +301,7 @@ PDF 生成は**フロント**。Tauri はデータ解決・永続化・送付記
   - 除外してよいのは archived / not found / 不正 UUID のみ。表示例: 「N 件は削除またはアーカイブ済みのため選択から外しました」
 - 一覧未取得（ロード中の空配列）・一覧取得失敗・**`filter_active_address_entry_ids` の IPC/DB 失敗**では draft を**触らない**
 - `resolve` 失敗時（方針 B）: エラーの offending ID を draft から除外し PRT001 に残留。残り ID で再実行できる
-- [キャンセル]: `printJobDraft` を破棄
+- [キャンセル]: `printJobDraft` と `printNengaSelectMode` を破棄
 
 #### 5.3.2 レイヤー ID（要求仕様準拠）
 
@@ -412,7 +415,7 @@ flowchart TD
 | ドラフト ID に AddressEntry archived / not found | `resolve_print_job_items` **全体失敗**。offending ID を draft から除外し PRT001 残留。残りで再実行可 |
 | PRT001 入場時の stale ID | `filter_active` 成功時は差集合適用（リクエストに含まれ結果に無い ID のみ除外）。`setDraft(result)` 置換禁止 |
 | 一覧未取得 / 取得失敗 / filter IPC・DB 失敗 | draft を変更しない（失敗 ≠ 空成功） |
-| [キャンセル] | `printJobDraft` を破棄 |
+| [キャンセル] | `printJobDraft` と `printNengaSelectMode` を破棄 |
 | 連名上限超過 | Validation エラー。プレビュー入場前にブロック |
 | 印刷直前に archived | all-or-nothing で停止、エラー一覧 |
 | PDF 生成失敗 | エラー表示。送付記録は行わない。発行済み `printJobId` は破棄（未使用扱い） |
