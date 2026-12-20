@@ -3,7 +3,6 @@ import {
   appendCoRecipientJoinMarks,
   convertAddressHyphensForPrint,
   isVerticalDashChar,
-  PRINT_FULLWIDTH_HYPHEN,
   LAYOUT_FONT_SCALE,
   postalDigitOffsetXMm,
   scaledFontSizePt,
@@ -41,16 +40,14 @@ describe('postalDigitOffsetXMm', () => {
 
 describe('convertAddressHyphensForPrint', () => {
   it('replaces every halfwidth hyphen with a fullwidth hyphen', () => {
-    expect(convertAddressHyphensForPrint('神南1-1-1')).toBe(
-      `神南1${PRINT_FULLWIDTH_HYPHEN}1${PRINT_FULLWIDTH_HYPHEN}1`,
-    )
+    expect(convertAddressHyphensForPrint('神南1-1-1')).toBe('神南1－1－1')
   })
 
   it('leaves already fullwidth hyphens, chouon marks, and other characters unchanged', () => {
     expect(convertAddressHyphensForPrint('タワー－301')).toBe('タワー－301')
     expect(convertAddressHyphensForPrint('パークシティ')).toBe('パークシティ')
     expect(convertAddressHyphensForPrint('コーポラス')).toBe('コーポラス')
-    expect(convertAddressHyphensForPrint('神南1－1-1')).toBe(`神南1－1${PRINT_FULLWIDTH_HYPHEN}1`)
+    expect(convertAddressHyphensForPrint('神南1－1-1')).toBe('神南1－1－1')
   })
 
   it('returns empty string unchanged', () => {

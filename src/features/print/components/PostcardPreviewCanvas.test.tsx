@@ -138,7 +138,7 @@ describe('PostcardPreviewCanvas recipient address wrap', () => {
           '区1-2',
           '市3-4',
           { addressLine2: '1-2-3', addressLine3: 'ビルA-301' },
-          { addressLine3: '館B-101', primaryLast: '山-田' },
+          { addressLine2: '神南5-6', addressLine3: '館B-101', primaryLast: '山-田' },
         )}
         layoutSpec={nengaLayoutSpec}
         layoutOffsets={createDefaultLayoutOffsets()}
@@ -157,7 +157,7 @@ describe('PostcardPreviewCanvas recipient address wrap', () => {
     const recipientName = container.querySelector('[data-print-layer="recipient.primaryLast"]')
 
     expect(recipient1?.textContent).toBe('区1－2')
-    expect(recipient2?.textContent).toBe('神南1－1－1')
+    expect(recipient2?.textContent).toBe('神南5－6')
     expect(recipient3?.textContent).toBe('館B－101')
     expect(sender1?.textContent).toBe('市3－4')
     expect(sender2?.textContent).toBe('1－2－3')
