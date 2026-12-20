@@ -37,11 +37,11 @@
 
 | 操作 | 挙動 |
 |------|------|
-| 入場 | デフォルト `nenga`。`sessionStorage.printPostcardType` があれば復元 |
-| 種別変更 | `printPostcardType` を更新。`resolve_send_year` で Info 表示を切替 |
-| 作成方法 | 年賀状かつ送付年が決まるときだけ出す。初期値は通常の宛名選択 |
-| 宛名選択画面へ | 通常は `/print/select`。出し忘れは `/print/unsent-nenga`。切替時は `printJobDraft` を空にする |
-| キャンセル | 印刷フロー離脱（draft 破棄は PRT001 方針に準拠） |
+| 入場 | デフォルト `nenga`。`sessionStorage.printPostcardType` があれば復元。作成方法は `printNengaSelectMode` から復元する。喪中またはテスト印刷ならモードを `normal` に戻す |
+| 種別変更 | `printPostcardType` を更新。`resolve_send_year` で Info 表示を切替。喪中にしたらモードを `normal` に戻す |
+| 作成方法 | 年賀状かつ送付年が決まるときだけ出す。ラジオ変更時は `printJobDraft` を空にする |
+| 宛名選択画面へ | 通常は `/print/select`。出し忘れは `/print/unsent-nenga`。押下時に必ず `printJobDraft` を空にし、`printNengaSelectMode` をラジオの値で上書きする |
+| キャンセル | draft とモードを破棄して印刷フローを離脱する |
 
 ---
 

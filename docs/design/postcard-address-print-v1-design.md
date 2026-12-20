@@ -276,18 +276,21 @@ PDF 生成は**フロント**。Tauri はデータ解決・永続化・送付記
 
 | 画面 ID | 名称 | パス（案） | 概要 |
 |---------|------|-----------|------|
+| PRT000 | 印刷種別選択 | `/print/type` | 種別を確定する。年賀状かつ送付年決定時は出し忘れモードも選べる（TOP-49） |
 | PRT001 | 印刷対象選択 | `/print/select` | 住所録一覧から複数選択（最大 200） |
+| PRT001U | 出し忘れ分の作成 | `/print/unsent-nenga` | 受取済み・未送付の年賀状候補を選ぶ（TOP-49） |
 | PRT002 | 差出人確認 | `/print/confirm` | 紐づき差出人の読み取り専用確認（省略可） |
-| PRT003 | プレビュー・調整 | `/print/preview` | 種別セレクト、HTML プレビュー、調整、PDF 生成 |
+| PRT003 | プレビュー・調整 | `/print/preview` | 種別は固定表示、HTML プレビュー、調整、PDF 生成 |
 
-モック: [PRT001](../mock-up/postcard-print/postcard-print-select-view-mockup.md) / [PRT002](../mock-up/postcard-print/postcard-print-confirm-view-mockup.md) / [PRT003](../mock-up/postcard-print/postcard-print-preview-view-mockup.md)
+モック: [PRT000](../mock-up/postcard-print/postcard-print-type-view-mockup.md) / [PRT001](../mock-up/postcard-print/postcard-print-select-view-mockup.md) / [PRT001U](../mock-up/postcard-print/postcard-print-unsent-nenga-select-view-mockup.md) / [PRT002](../mock-up/postcard-print/postcard-print-confirm-view-mockup.md) / [PRT003](../mock-up/postcard-print/postcard-print-preview-view-mockup.md)
 
 **ジョブ状態 / sessionStorage キー**:
 
 | キー | 内容 | 寿命 |
 |------|------|------|
-| `printJobDraft` | `PrintJobDraft`（選択 ID・除外アラートのみ。`postcardType` / `printJobId` は含めない） | フロー中。リフレッシュ時は PRT001 へ戻す。[キャンセル] で破棄 |
+| `printJobDraft` | `PrintJobDraft`（選択 ID・除外アラートのみ。`postcardType` / `printJobId` は含めない） | フロー中。リフレッシュ時は通常 PRT001、出し忘れなら PRT001U へ戻す。[キャンセル] で破棄 |
 | `printPostcardType` | 直前の `PostcardType`（FR-09 復元用） | セッション。`printJobDraft` と独立 |
+| `printNengaSelectMode` | `normal` または `unsent`（TOP-49） | PRT000 で確定。キャンセル・印刷成功で破棄。不正値は `normal` |
 
 `printJobId` の発行・破棄は §5.1.3 の寿命定義に従う（PDF 失敗時破棄 / INSERT 成功後破棄）。INSERT 失敗中の UUID は React メモリのみ（`printJobPendingId` の sessionStorage 永続化は v1 非採用）。
 
