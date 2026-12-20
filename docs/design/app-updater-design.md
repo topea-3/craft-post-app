@@ -257,18 +257,18 @@ Windows ではインストール段階でアプリが終了する。`relaunch()`
   "platforms": {
     "windows-x86_64": {
       "signature": "<.sig の中身を trim>",
-      "url": "https://github.com/topea-3/craft-post-app/releases/download/v0.2.0/Craft%20Post_0.2.0_x64-setup.exe"
+      "url": "https://github.com/topea-3/craft-post-app/releases/download/v0.2.0/Craft.Post_0.2.0_x64-setup.exe"
     }
   }
 }
 ```
 
 - `version` は三つのマニフェストと同じ `X.Y.Z`。先頭の `v` は付けない
-- `url` のファイル名だけ `encodeURIComponent` する。空白は `%20`
+- `url` のファイル名は、GitHub Releases が実際に付けるアセット名にする。空白と `()[]{}` は `.` に置き換え、連続する `.` は 1 つにする。そのあとファイル名だけ `encodeURIComponent` する
 - `signature` が空、版が SemVer でない、ファイル名が空、ならスクリプトは非 0 で終わる
 - プラットフォームキーは `windows-x86_64` だけ。空の darwin / linux は置かない（プラグインはファイル全体を検証する）
 
-アップロードは既存の `softprops/action-gh-release` の `files` に、`.exe`、`.exe.sig`、`latest.json` を渡す。`fail_on_unmatched_files` は維持する。タグが同じ SHA で既にある再実行でも、三つのファイルを置き直す。
+アップロードは既存の `softprops/action-gh-release` の `files` に、`.exe`、`.exe.sig`、`latest.json` を渡す。`fail_on_unmatched_files` は維持する。タグが同じ SHA で既にある再実行でも、三つのファイルを置き直す。アップロード後、`latest.json` のパッケージ URL を取得し、失敗したらジョブを失敗させる。
 
 ノートは、いま Release 本文に使っている PR の「変更内容のサマリ」と同じ文字列にする。
 
@@ -336,7 +336,7 @@ flowchart TD
 
 `scripts/write-updater-manifest.test.mjs`
 
-- 空白を含むファイル名が `%20` になる
+- 空白を含むファイル名が、GitHub のアセット名どおり `.` になる
 - `signature` の前後空白を除いた中身が入る
 - プラットフォームは `windows-x86_64` だけ
 - 空の署名、空のファイル名、SemVer でない版は失敗する
@@ -369,3 +369,4 @@ Release YAML 自体の結合テストは作らない。署名鍵が必要な `ta
 |------|------|
 | 2026-11-01 | TOP-37。初版。起動時と手動の確認、公開 GitHub の `latest.json`、NSIS 署名成果物を設計。 |
 | 2026-11-01 | CVE-2026-95625 対応。updater 2.14、Tauri / CLI 2.12、`requireSignedVersion`、Rust 1.90。 |
+| 2026-12-20 | `latest.json` の URL を GitHub が実際に付けるアセット名に合わせる。空白は `%20` ではなく `.`。アップロード後にパッケージ URL を検証する。 |

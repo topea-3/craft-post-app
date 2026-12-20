@@ -186,3 +186,13 @@ jobs:
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify updater package URL is downloadable
+        shell: bash
+        env:
+          MANIFEST: ${{ steps.manifest.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          URL=$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).platforms['windows-x86_64'].url" "$MANIFEST")
+          echo "Checking ${URL}"
+          curl --fail --silent --show-error --location --output /dev/null "$URL"

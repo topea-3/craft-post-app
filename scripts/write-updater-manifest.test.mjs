@@ -5,7 +5,11 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildUpdaterManifest, runUpdaterManifestCli } from './write-updater-manifest.mjs'
+import {
+  buildUpdaterManifest,
+  runUpdaterManifestCli,
+  toGitHubReleaseAssetName,
+} from './write-updater-manifest.mjs'
 
 const scriptPath = fileURLToPath(new URL('./write-updater-manifest.mjs', import.meta.url))
 
@@ -20,12 +24,19 @@ const base = {
 }
 
 describe('buildUpdaterManifest', () => {
-  it('encodes spaces in the asset name and keeps only windows-x86_64', () => {
+  it('uses the GitHub asset name with spaces replaced by dots and keeps only windows-x86_64', () => {
     const manifest = buildUpdaterManifest(base)
     assert.deepEqual(Object.keys(manifest.platforms), ['windows-x86_64'])
     assert.equal(
       manifest.platforms['windows-x86_64'].url,
-      'https://github.com/topea-3/craft-post-app/releases/download/v0.2.0/Craft%20Post_0.2.0_x64-setup.exe',
+      'https://github.com/topea-3/craft-post-app/releases/download/v0.2.0/Craft.Post_0.2.0_x64-setup.exe',
+    )
+  })
+
+  it('replaces GitHub-normalized characters in the asset name', () => {
+    assert.equal(
+      toGitHubReleaseAssetName('Craft Post (x64) [setup] {nsis}.exe'),
+      'Craft.Post.x64.setup.nsis.exe',
     )
   })
 
@@ -83,6 +94,10 @@ describe('write-updater-manifest cli', () => {
       const written = JSON.parse(readFileSync(output, 'utf8'))
       assert.equal(written.platforms['windows-x86_64'].signature, 'from-file')
       assert.equal(written.notes, 'ノート')
+      assert.equal(
+        written.platforms['windows-x86_64'].url,
+        'https://github.com/topea-3/craft-post-app/releases/download/v0.2.0/Craft.Post_0.2.0_x64-setup.exe',
+      )
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
