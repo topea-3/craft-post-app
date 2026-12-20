@@ -43,7 +43,7 @@
   - 連名は `coRecipients` として 0 件以上保持できる（例: 夫婦連名、家族連名）。
   - 宛名印字時の表示名は、`primaryName` と `coRecipients` を結合した上で `honorific` を末尾に付与する
     - 例: `["山田 太郎", "山田 花子"] + "様"` → `"山田 太郎・山田 花子 様"`
-  - `nengaSendTarget` が `false` のエントリは、年賀状の印刷対象選択では選べない。喪中はがきの印刷可否には影響しない。見直し一覧と一括更新の契約は [nenga-send-target-v1-design.md](../design/nenga-send-target-v1-design.md)。
+  - `nengaSendTarget` が `false` のエントリは、年賀状の印刷対象選択では選べない。喪中はがきの印刷可否には影響しない。見直し一覧と一括更新の契約は [nenga-send-target-v1-design.md](../design/nenga-send-target-v1-design.md)。出し忘れ画面で対象外を ON / OFF 切り替えする契約は [unsent-nenga-from-receipt-design.md](../design/unsent-nenga-from-receipt-design.md)。
   - `archivedAt` が設定されているエントリは通常の一覧からは非表示とする（※「アーカイブ一覧」は将来検討）。
   - 将来、送受信履歴 `PostcardHistory` 側から `AddressEntry` を参照する前提で、  
   物理削除よりも **論理削除（archive）を基本方針** とする。

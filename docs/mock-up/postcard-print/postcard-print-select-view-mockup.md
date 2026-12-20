@@ -5,6 +5,7 @@
 - **設計書**: [postcard-address-print-v1-design.md](../../design/postcard-address-print-v1-design.md)
 - **TOP-34**: [mochu-print-exclusion-v1-design.md](../../design/mochu-print-exclusion-v1-design.md) — 入場は PRT000 経由。喪中状態・テスト印刷 Info・ボタン「確認へ進む」
 - **TOP-35**: [nenga-send-target-v1-design.md](../../design/nenga-send-target-v1-design.md) — 年賀状では `nengaSendTarget = false` を状態「対象外」・選択不可。テスト印刷期間も含む。喪中印刷ではフラグを見ない
+- **TOP-49**: 出し忘れ分の選択は本画面ではなく [PRT001U](./postcard-print-unsent-nenga-select-view-mockup.md)。本画面の候補条件は変えない
 
 ---
 

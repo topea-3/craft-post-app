@@ -4,6 +4,7 @@
 - **画面名**: 印刷プレビュー・レイアウト調整
 - **設計書**: [postcard-address-print-v1-design.md](../../design/postcard-address-print-v1-design.md)
 - **TOP-34**: [mochu-print-exclusion-v1-design.md](../../design/mochu-print-exclusion-v1-design.md) — 種別は固定表示。保存ボタン文言変更。テスト印刷時は送付スキップ
+- **TOP-49**: 出し忘れモードの戻り先・再入場先は PRT001 ではなく PRT001U
 
 ---
 

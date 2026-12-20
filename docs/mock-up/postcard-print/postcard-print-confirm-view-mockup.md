@@ -3,6 +3,7 @@
 - **画面 ID**: `PRT002`
 - **画面名**: 差出人確認（読み取り専用）
 - **設計書**: [postcard-address-print-v1-design.md](../../design/postcard-address-print-v1-design.md)
+- **TOP-49**: 出し忘れモードの戻り先は PRT001 ではなく PRT001U
 
 ---
 
