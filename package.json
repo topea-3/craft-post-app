@@ -1,7 +1,7 @@
 {
   "name": "craft-post-app",
   "private": true,
-  "version": "0.2.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -30,6 +30,9 @@
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.13.1"
   },
+  "overrides": {
+    "dompurify": "^3.5.1"
+  },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@tauri-apps/cli": "~2.12.4",
@@ -48,7 +51,7 @@
     "jsdom": "^26.1.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.48.0",
-    "vite": "^7.3.1",
+    "vite": "^7.3.8",
     "vitest": "^4.1.12"
   }
 }

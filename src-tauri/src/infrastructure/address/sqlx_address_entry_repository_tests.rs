@@ -365,5 +365,260 @@ mod tests {
     assert!(all.contains(&active.id().as_uuid()));
     assert!(all.contains(&archived.id().as_uuid()));
   }
+
+  async fn insert_receipt_on(
+    pool: &SqlitePool,
+    address_id: Option<&str>,
+    category: &str,
+    received_at: &str,
+    receipt_year: i32,
+    deleted: bool,
+  ) {
+    let now = chrono::Utc::now().to_rfc3339();
+    sqlx::query(
+      r#"
+        INSERT INTO postcard_receipts (
+          id, address_entry_id, sender_display_name, received_at, category, memo,
+          deleted_at, created_at, updated_at, receipt_year
+        ) VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?)
+      "#,
+    )
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(address_id)
+    .bind(received_at)
+    .bind(category)
+    .bind(if deleted { Some(now.as_str()) } else { None })
+    .bind(&now)
+    .bind(&now)
+    .bind(receipt_year)
+    .execute(pool)
+    .await
+    .unwrap();
+  }
+
+  async fn insert_sender(pool: &SqlitePool, id: &str, label: &str, archived: bool) {
+    let now = chrono::Utc::now().to_rfc3339();
+    sqlx::query(
+      r#"
+        INSERT INTO sender_entries (
+          id, label, primary_last, primary_first, postal_code, prefecture, city, street,
+          archived_at, created_at, updated_at
+        ) VALUES (?, ?, '山田', '太郎', '1234567', '東京都', '渋谷区', '1-1', ?, ?, ?)
+      "#,
+    )
+    .bind(id)
+    .bind(label)
+    .bind(if archived { Some(now.as_str()) } else { None })
+    .bind(&now)
+    .bind(&now)
+    .execute(pool)
+    .await
+    .unwrap();
+  }
+
+  async fn link_sender(pool: &SqlitePool, sender_id: &str, address_id: &str) {
+    let now = chrono::Utc::now().to_rfc3339();
+    sqlx::query(
+      "INSERT INTO sender_address_links (id, sender_entry_id, address_entry_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(sender_id)
+    .bind(address_id)
+    .bind(&now)
+    .bind(&now)
+    .execute(pool)
+    .await
+    .unwrap();
+  }
+
+  async fn insert_send(
+    pool: &SqlitePool,
+    address_id: &str,
+    sender_id: &str,
+    postcard_type: &str,
+    send_year: i32,
+    deleted: bool,
+  ) {
+    let now = chrono::Utc::now().to_rfc3339();
+    sqlx::query(
+      r#"
+        INSERT INTO postcard_sends (
+          id, print_job_id, address_entry_id, sender_entry_id, sender_snapshot, address_snapshot,
+          postcard_type, sent_on, created_at, updated_at, deleted_at, source, send_year
+        ) VALUES (?, ?, ?, ?, '{}', '{}', ?, ?, ?, ?, ?, 'manual', ?)
+      "#,
+    )
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(address_id)
+    .bind(sender_id)
+    .bind(postcard_type)
+    .bind(format!("{send_year}-01-05"))
+    .bind(&now)
+    .bind(&now)
+    .bind(if deleted { Some(now.as_str()) } else { None })
+    .bind(send_year)
+    .execute(pool)
+    .await
+    .unwrap();
+  }
+
+  #[tokio::test]
+  async fn list_unsent_nenga_from_receipts_filters_population_and_flags() {
+    let pool = setup_pool().await;
+    let repo = SqlxAddressEntryRepository::new(pool.clone());
+    let year = 2026;
+
+    let unsent = named_entry("山田", Some("ヤマダ"), true);
+    let sent = named_entry("佐藤", Some("サトウ"), true);
+    let other_only = named_entry("高橋", Some("タカハシ"), true);
+    let mochu_only = named_entry("伊藤", Some("イトウ"), true);
+    let deleted_receipt = named_entry("渡辺", Some("ワタナベ"), true);
+    let archived = named_entry("加藤", Some("カトウ"), true);
+    let excluded = named_entry("小林", Some("コバヤシ"), false);
+    let previous_mochu = named_entry("中村", Some("ナカムラ"), true);
+    let december = named_entry("吉田", Some("ヨシダ"), true);
+    let deleted_send = named_entry("山本", Some("ヤマモト"), true);
+    let unlinked = named_entry("松本", Some("マツモト"), true);
+    let archived_sender_addr = named_entry("井上", Some("イノウエ"), true);
+    for entry in [
+      &unsent,
+      &sent,
+      &other_only,
+      &mochu_only,
+      &deleted_receipt,
+      &archived,
+      &excluded,
+      &previous_mochu,
+      &december,
+      &deleted_send,
+      &unlinked,
+      &archived_sender_addr,
+    ] {
+      repo.create(entry).await.unwrap();
+    }
+    repo.archive(archived.id()).await.unwrap();
+
+    insert_receipt(&pool, Some(&unsent.id().as_uuid().to_string()), "nenga", year, false).await;
+    insert_receipt(&pool, Some(&unsent.id().as_uuid().to_string()), "nenga", year, false).await;
+    insert_receipt(&pool, Some(&sent.id().as_uuid().to_string()), "nenga", year, false).await;
+    insert_receipt(&pool, Some(&other_only.id().as_uuid().to_string()), "other", year, false).await;
+    insert_receipt(&pool, Some(&mochu_only.id().as_uuid().to_string()), "mochu", year, false).await;
+    insert_receipt(&pool, Some(&deleted_receipt.id().as_uuid().to_string()), "nenga", year, true).await;
+    insert_receipt(&pool, Some(&archived.id().as_uuid().to_string()), "nenga", year, false).await;
+    insert_receipt(&pool, Some(&excluded.id().as_uuid().to_string()), "nenga", year, false).await;
+    insert_receipt(&pool, Some(&previous_mochu.id().as_uuid().to_string()), "nenga", year, false).await;
+    insert_receipt(&pool, Some(&previous_mochu.id().as_uuid().to_string()), "mochu", year - 1, false)
+      .await;
+    insert_receipt_on(
+      &pool,
+      Some(&december.id().as_uuid().to_string()),
+      "nenga",
+      "2025-12-20",
+      year - 1,
+      false,
+    )
+    .await;
+    insert_receipt(&pool, Some(&deleted_send.id().as_uuid().to_string()), "nenga", year, false).await;
+    insert_receipt(&pool, Some(&unlinked.id().as_uuid().to_string()), "nenga", year, false).await;
+    insert_receipt(
+      &pool,
+      Some(&archived_sender_addr.id().as_uuid().to_string()),
+      "nenga",
+      year,
+      false,
+    )
+    .await;
+    insert_receipt(&pool, None, "nenga", year, false).await;
+
+    let sender_id = uuid::Uuid::new_v4().to_string();
+    insert_sender(&pool, &sender_id, "自宅", false).await;
+    let archived_sender_id = uuid::Uuid::new_v4().to_string();
+    insert_sender(&pool, &archived_sender_id, "旧差出人", true).await;
+    for entry in [&unsent, &sent, &excluded, &previous_mochu, &deleted_send] {
+      link_sender(&pool, &sender_id, &entry.id().as_uuid().to_string()).await;
+    }
+    link_sender(
+      &pool,
+      &archived_sender_id,
+      &archived_sender_addr.id().as_uuid().to_string(),
+    )
+    .await;
+
+    insert_send(
+      &pool,
+      &sent.id().as_uuid().to_string(),
+      &sender_id,
+      "nenga",
+      year,
+      false,
+    )
+    .await;
+    insert_send(
+      &pool,
+      &deleted_send.id().as_uuid().to_string(),
+      &sender_id,
+      "nenga",
+      year,
+      true,
+    )
+    .await;
+
+    let rows = repo.list_unsent_nenga_from_receipts(year).await.unwrap();
+    let names: Vec<_> = rows
+      .iter()
+      .map(|row| row.entry.primary_name().last().to_string())
+      .collect();
+    assert_eq!(
+      names,
+      vec!["井上", "小林", "中村", "松本", "山田", "山本"]
+    );
+
+    let by_last = |last: &str| {
+      rows
+        .iter()
+        .find(|row| row.entry.primary_name().last() == last)
+        .unwrap()
+    };
+    assert!(by_last("山田").entry.nenga_send_target());
+    assert!(!by_last("山田").previous_year_mochu);
+    assert_eq!(by_last("山田").sender_label.as_deref(), Some("自宅"));
+    assert!(!by_last("小林").entry.nenga_send_target());
+    assert!(by_last("中村").previous_year_mochu);
+    assert_eq!(by_last("松本").sender_label, None);
+    assert_eq!(by_last("井上").sender_label, None);
+  }
+
+  #[tokio::test]
+  async fn enable_nenga_send_targets_updates_only_active_false_rows() {
+    let pool = setup_pool().await;
+    let repo = SqlxAddressEntryRepository::new(pool);
+    let excluded = named_entry("山田", None, false);
+    let already = named_entry("佐藤", None, true);
+    let archived = named_entry("高橋", None, false);
+    repo.create(&excluded).await.unwrap();
+    repo.create(&already).await.unwrap();
+    repo.create(&archived).await.unwrap();
+    repo.archive(archived.id()).await.unwrap();
+
+    let updated = repo
+      .enable_nenga_send_targets(
+        &[
+          excluded.id().as_uuid().to_string(),
+          already.id().as_uuid().to_string(),
+          archived.id().as_uuid().to_string(),
+          uuid::Uuid::new_v4().to_string(),
+        ],
+        "2026-10-17T00:00:00+00:00",
+      )
+      .await
+      .unwrap();
+    assert_eq!(updated, 1);
+
+    let found = repo.find_by_id(excluded.id()).await.unwrap().unwrap();
+    assert!(found.nenga_send_target());
+    assert_eq!(found.updated_at().to_rfc3339(), "2026-10-17T00:00:00+00:00");
+    assert!(!repo.find_by_id(archived.id()).await.unwrap().unwrap().nenga_send_target());
+  }
 }
 

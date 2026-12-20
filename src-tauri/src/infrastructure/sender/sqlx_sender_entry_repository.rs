@@ -10,6 +10,7 @@ use crate::domain::sender::sender_entry_repository::{
   DbSenderCoRecipientRow, DbSenderEntryRow, Pagination, SenderEntryRepository, SenderRepositoryError,
 };
 use crate::infrastructure::address::sqlx_address_entry_repository::build_entries_with_co_recipients as build_address_entries_with_co_recipients;
+use crate::infrastructure::sql_query::push_in_binds;
 
 pub struct SqlxSenderEntryRepository {
   pool: SqlitePool,
@@ -406,21 +407,14 @@ impl SenderEntryRepository for SqlxSenderEntryRepository {
       return Ok(());
     }
 
-    let placeholders = address_entry_ids
-      .iter()
-      .enumerate()
-      .map(|(i, _)| format!("?{}", i + 2))
-      .collect::<Vec<_>>()
-      .join(",");
-    let delete_sql = format!(
-      "DELETE FROM sender_address_links WHERE sender_entry_id = ?1 AND address_entry_id NOT IN ({})",
-      placeholders
+    let addr_strs: Vec<String> = address_entry_ids.iter().map(ToString::to_string).collect();
+    let mut delete_qb = sqlx::QueryBuilder::new(
+      "DELETE FROM sender_address_links WHERE sender_entry_id = ",
     );
-    let mut delete_query = sqlx::query(&delete_sql).bind(&sender_id);
-    for addr_id in address_entry_ids {
-      delete_query = delete_query.bind(addr_id.to_string());
-    }
-    delete_query.execute(&mut *tx).await?;
+    delete_qb.push_bind(&sender_id);
+    delete_qb.push(" AND address_entry_id NOT IN ");
+    push_in_binds(&mut delete_qb, addr_strs.iter().map(String::as_str));
+    delete_qb.build().execute(&mut *tx).await?;
 
     // 宛名ごとに既存リンクを一旦消し、当該 sender に再作成（宛名 -> sender を 0..1 に保つ）。
     for addr_id in address_entry_ids {
@@ -515,26 +509,13 @@ async fn build_entries_with_co_recipients(
   let mut grouped: HashMap<String, Vec<DbSenderCoRecipientRow>> = HashMap::new();
 
   for chunk in ids.chunks(IN_CHUNK_SIZE) {
-    let placeholders = chunk
-      .iter()
-      .enumerate()
-      .map(|(i, _)| format!("?{}", i + 1))
-      .collect::<Vec<_>>()
-      .join(",");
-    let sql = format!(
-      r#"
-        SELECT sender_entry_id, last, first, kana_last, kana_first
-        FROM sender_co_recipients
-        WHERE sender_entry_id IN ({})
-        ORDER BY sender_entry_id, order_index
-      "#,
-      placeholders
+    let mut qb = sqlx::QueryBuilder::new(
+      "SELECT sender_entry_id, last, first, kana_last, kana_first \
+       FROM sender_co_recipients WHERE sender_entry_id IN ",
     );
-    let mut q = sqlx::query(&sql);
-    for id in chunk {
-      q = q.bind(id);
-    }
-    let co_rows = q.fetch_all(pool).await?;
+    push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+    qb.push(" ORDER BY sender_entry_id, order_index");
+    let co_rows = qb.build().fetch_all(pool).await?;
     for r in co_rows {
       let sender_entry_id: String = r.get("sender_entry_id");
       let row = DbSenderCoRecipientRow {

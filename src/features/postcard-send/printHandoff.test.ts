@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { readPrintJobDraftAddressIds, replacePrintJobDraftAddressIds } from './printHandoff'
+import {
+  readPrintJobDraftAddressIds,
+  replacePrintJobDraftAddressIds,
+  writePrintNengaSelectModeNormal,
+} from './printHandoff'
 
 describe('printHandoff', () => {
   beforeEach(() => {
@@ -14,5 +18,11 @@ describe('printHandoff', () => {
       excludedAlerts: [],
     })
     expect(readPrintJobDraftAddressIds()).toEqual(['a', 'b'])
+  })
+
+  it('writes normal print mode for SND005 handoff', () => {
+    sessionStorage.setItem('printNengaSelectMode', 'unsent')
+    writePrintNengaSelectModeNormal()
+    expect(sessionStorage.getItem('printNengaSelectMode')).toBe('normal')
   })
 })

@@ -4,6 +4,7 @@ import { isFutureLocalDate } from '../../lib/date'
 import type { PostcardSendFormValues, PostcardType } from './types'
 import { createInitialPostcardSendFormValues } from './types'
 import { mapPostcardSendInvokeError } from './messages'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 export type PostcardSendFormErrors = {
   sentOn?: string
@@ -116,6 +117,7 @@ type EditArgs = {
  * edit の initialValues は親がロード完了後に一度だけ渡す想定（受取編集と同契約）。
  */
 export function usePostcardSendForm(args: CreateArgs | EditArgs): UsePostcardSendFormResult {
+  const confirm = useConfirm()
   const allowIdentityEdit = args.mode === 'create'
   const createInitialValues = useMemo(() => createInitialPostcardSendFormValues(), [])
   const seedValues = args.mode === 'edit' ? args.initialValues : createInitialValues
@@ -185,16 +187,14 @@ export function usePostcardSendForm(args: CreateArgs | EditArgs): UsePostcardSen
   const setAddressEntry = useCallback(
     (id: string, displayName: string) => {
       if (isSubmittingRef.current || !allowIdentityEdit) return
-      if (senderManuallySetRef.current && valuesRef.current.senderEntryId) {
-        const confirmed = window.confirm(
-          '宛名を変更すると差出人がリンク結果で上書きされます。よろしいですか？',
-        )
-        if (!confirmed) {
-          return
-        }
-      }
-      const generation = ++addressResolveGenerationRef.current
       const apply = async () => {
+        if (senderManuallySetRef.current && valuesRef.current.senderEntryId) {
+          const confirmed = await confirm(
+            '宛名を変更すると差出人がリンク結果で上書きされます。よろしいですか？',
+          )
+          if (!confirmed) return
+        }
+        const generation = ++addressResolveGenerationRef.current
         const linked = await resolveLinkedSender(id)
         if (cancelledRef.current) return
         if (generation !== addressResolveGenerationRef.current) return
@@ -208,7 +208,7 @@ export function usePostcardSendForm(args: CreateArgs | EditArgs): UsePostcardSen
       }
       void apply()
     },
-    [allowIdentityEdit, patchValues, resolveLinkedSender],
+    [allowIdentityEdit, confirm, patchValues, resolveLinkedSender],
   )
 
   const clearAddressEntry = useCallback(() => {

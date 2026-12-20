@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   appendCoRecipientJoinMarks,
+  convertAddressHyphensForPrint,
   isVerticalDashChar,
   LAYOUT_FONT_SCALE,
   postalDigitOffsetXMm,
@@ -34,6 +35,23 @@ describe('postalDigitOffsetXMm', () => {
     expect(postalDigitOffsetXMm(2, 6, 2)).toBe(12)
     expect(postalDigitOffsetXMm(3, 6, 2)).toBe(20) // 3*6 + 2
     expect(postalDigitOffsetXMm(6, 6, 2)).toBe(38)
+  })
+})
+
+describe('convertAddressHyphensForPrint', () => {
+  it('replaces every halfwidth hyphen with a fullwidth hyphen', () => {
+    expect(convertAddressHyphensForPrint('神南1-1-1')).toBe('神南1－1－1')
+  })
+
+  it('leaves already fullwidth hyphens, chouon marks, and other characters unchanged', () => {
+    expect(convertAddressHyphensForPrint('タワー－301')).toBe('タワー－301')
+    expect(convertAddressHyphensForPrint('パークシティ')).toBe('パークシティ')
+    expect(convertAddressHyphensForPrint('コーポラス')).toBe('コーポラス')
+    expect(convertAddressHyphensForPrint('神南1－1-1')).toBe('神南1－1－1')
+  })
+
+  it('returns empty string unchanged', () => {
+    expect(convertAddressHyphensForPrint('')).toBe('')
   })
 })
 

@@ -12,6 +12,7 @@ import type { AddressEntryListItem } from '../address/types'
 import { mapPostcardSendInvokeError } from './messages'
 import type { BulkSendLocationState, PostcardType } from './types'
 import { POSTCARD_TYPE_OPTIONS } from './types'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 const MAX_SELECTION = 200
 const MAX_MEMO_LENGTH = 1000
@@ -27,6 +28,7 @@ type SelectedRow = {
 export function PostcardSendBulkPage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const confirm = useConfirm()
   const state = (location.state ?? null) as BulkSendLocationState | null
   const fromStatusTab = Boolean(state?.fromStatusTab)
 
@@ -151,9 +153,9 @@ export function PostcardSendBulkPage() {
     setRows((prev) => prev.filter((r) => r.id !== id))
   }
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (rows.length > 0 || memo.trim()) {
-      const confirmed = window.confirm('入力内容を破棄して戻りますか？')
+      const confirmed = await confirm('入力内容を破棄して戻りますか？')
       if (!confirmed) return
     }
     navigate(fromStatusTab ? '/sends?tab=status' : '/sends')

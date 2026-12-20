@@ -69,6 +69,13 @@ export function isVerticalDashChar(ch: string): boolean {
   return VERTICAL_DASH_CHARS.has(ch)
 }
 
+/** 印刷プレビュー / PDF 用。住所内の半角ハイフンだけを全角ハイフンにする。 */
+export const PRINT_FULLWIDTH_HYPHEN = '－'
+
+export function convertAddressHyphensForPrint(text: string): string {
+  return text.replaceAll('-', PRINT_FULLWIDTH_HYPHEN)
+}
+
 /** Approximate vertical advance of one full-width glyph in mm. */
 export function verticalCharAdvanceMm(fontSizePt: number): number {
   return toMm(fontSizePt)

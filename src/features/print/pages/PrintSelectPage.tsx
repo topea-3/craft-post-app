@@ -15,6 +15,10 @@ import {
   resolvePrintJobItems,
 } from '../api'
 import { usePrintJobDraft } from '../hooks/usePrintJobDraft'
+import {
+  clearPrintNengaSelectMode,
+  writePrintNengaSelectMode,
+} from '../hooks/usePrintNengaSelectMode'
 import { usePrintPostcardType } from '../hooks/usePrintPostcardType'
 import { useSendYearDecision } from '../hooks/useSendYearDecision'
 import { PrintTestPrintBanner } from '../components/PrintTestPrintBanner'
@@ -107,6 +111,10 @@ export function PrintSelectPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
   const selectedCount = selectedIds.length
+
+  useEffect(() => {
+    writePrintNengaSelectMode('normal')
+  }, [])
 
   // Entrance prune: filter_active on draft IDs (set-difference only)
   useEffect(() => {
@@ -352,6 +360,7 @@ export function PrintSelectPage() {
 
   const handleCancel = () => {
     clearDraft()
+    clearPrintNengaSelectMode()
     navigate('/addresses')
   }
 

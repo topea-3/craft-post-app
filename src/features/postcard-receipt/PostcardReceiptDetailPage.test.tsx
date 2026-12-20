@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { PostcardReceiptDetailPage } from './PostcardReceiptDetailPage'
 import type { PostcardReceiptDto } from './types'
+import { ConfirmDialogProvider } from '../../components/ui/ConfirmDialogProvider'
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -32,7 +33,6 @@ function sampleDto(overrides: Partial<PostcardReceiptDto> = {}): PostcardReceipt
 describe('PostcardReceiptDetailPage', () => {
   beforeEach(() => {
     invokeMock.mockReset()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.spyOn(window, 'alert').mockImplementation(() => {})
   })
 
@@ -52,12 +52,14 @@ describe('PostcardReceiptDetailPage', () => {
     })
 
     const { unmount } = render(
-      <MemoryRouter initialEntries={['/receipts/receipt-1']}>
-        <Routes>
-          <Route path="/receipts/:id" element={<PostcardReceiptDetailPage />} />
-          <Route path="/receipts" element={<div>一覧</div>} />
-        </Routes>
-      </MemoryRouter>,
+      <ConfirmDialogProvider>
+        <MemoryRouter initialEntries={['/receipts/receipt-1']}>
+          <Routes>
+            <Route path="/receipts/:id" element={<PostcardReceiptDetailPage />} />
+            <Route path="/receipts" element={<div>一覧</div>} />
+          </Routes>
+        </MemoryRouter>
+      </ConfirmDialogProvider>,
     )
 
     await waitFor(() => {
@@ -65,6 +67,7 @@ describe('PostcardReceiptDetailPage', () => {
     })
 
     await user.click(screen.getByRole('button', { name: '削除' }))
+    await user.click(await screen.findByRole('button', { name: '確認' }))
     expect(screen.getByRole('button', { name: '削除中…' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '編集' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '戻る' })).toBeDisabled()

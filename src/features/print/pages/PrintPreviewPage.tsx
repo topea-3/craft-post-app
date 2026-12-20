@@ -9,6 +9,10 @@ import {
 } from '../api'
 import { usePrintJob } from '../hooks/usePrintJob'
 import { usePrintJobDraft } from '../hooks/usePrintJobDraft'
+import {
+  clearPrintNengaSelectMode,
+  printSelectPathForMode,
+} from '../hooks/usePrintNengaSelectMode'
 import { usePrintPostcardType } from '../hooks/usePrintPostcardType'
 import {
   PRINT_COMPLETE_MESSAGE,
@@ -28,6 +32,7 @@ import type { ExcludedAlert, PrintJobItem } from '../types'
 import { parseAddressEntriesInvalidError, POSTCARD_TYPE_OPTIONS } from '../types'
 import { PrintTestPrintBanner } from '../components/PrintTestPrintBanner'
 import { useSendYearDecision } from '../hooks/useSendYearDecision'
+import { useConfirm, useDismissConfirm } from '../../../components/ui/confirmDialogContext'
 
 type LocationState = {
   items?: PrintJobItem[]
@@ -42,6 +47,8 @@ function isMochuSendBatchError(error: unknown): boolean {
 export function PrintPreviewPage() {
   const navigate = useNavigate()
   const location = useLocation()
+  const confirm = useConfirm()
+  const dismissConfirm = useDismissConfirm()
   const state = (location.state ?? {}) as LocationState
   const { selectedIds, removeIds, setExcludedAlerts, clearDraft } = usePrintJobDraft()
   const { postcardType } = usePrintPostcardType()
@@ -81,14 +88,32 @@ export function PrintPreviewPage() {
       currentLocation.pathname !== nextLocation.pathname,
   )
 
+  const blockerRef = useRef(blocker)
+  blockerRef.current = blocker
+  const confirmRef = useRef(confirm)
+  confirmRef.current = confirm
+  const dismissConfirmRef = useRef(dismissConfirm)
+  dismissConfirmRef.current = dismissConfirm
+
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (window.confirm(PRINT_UNSAVED_LEAVE_MESSAGE)) {
-      blocker.proceed()
-    } else {
-      blocker.reset()
+    let cancelled = false
+    void (async () => {
+      const confirmed = await confirmRef.current(PRINT_UNSAVED_LEAVE_MESSAGE)
+      if (cancelled) return
+      const current = blockerRef.current
+      if (current.state !== 'blocked') return
+      if (confirmed) {
+        current.proceed()
+      } else {
+        current.reset()
+      }
+    })()
+    return () => {
+      cancelled = true
+      dismissConfirmRef.current()
     }
-  }, [blocker])
+  }, [blocker.state, location.key])
 
   useEffect(() => {
     if (!job.isDirty) return
@@ -103,7 +128,7 @@ export function PrintPreviewPage() {
   // Load items if navigated without state (e.g. refresh → back to select)
   useEffect(() => {
     if (selectedIds.length === 0) {
-      navigate('/print/select', { replace: true })
+      navigate(printSelectPathForMode(), { replace: true })
       return
     }
     if (state.items && state.items.length > 0) {
@@ -120,7 +145,7 @@ export function PrintPreviewPage() {
           setExcludedAlerts(result.excludedAlerts)
           setPageExcludedAlerts(result.excludedAlerts)
           setError(PRINT_NO_VALID_ITEMS_MESSAGE)
-          navigate('/print/select')
+          navigate(printSelectPathForMode())
           return
         }
         setItems(job.ensureItemVisibility(result.items))
@@ -132,7 +157,7 @@ export function PrintPreviewPage() {
         if (invalid) {
           removeIds(invalid.entries.map((x) => x.address_entry_id))
           setError(PRINT_RESOLVE_INVALID_MESSAGE)
-          navigate('/print/select')
+          navigate(printSelectPathForMode())
           return
         }
         console.error('resolve_print_job_items failed:', e)
@@ -153,23 +178,24 @@ export function PrintPreviewPage() {
     [items.length, pageIndex],
   )
 
-  const confirmLeaveIfDirty = useCallback(() => {
+  const confirmLeaveIfDirty = useCallback(async () => {
     if (!job.isDirty) return true
-    return window.confirm(PRINT_UNSAVED_LEAVE_MESSAGE)
-  }, [job.isDirty])
+    return confirm(PRINT_UNSAVED_LEAVE_MESSAGE)
+  }, [confirm, job.isDirty])
 
-  const handleBack = () => {
-    if (!confirmLeaveIfDirty()) return
+  const handleBack = async () => {
+    if (!(await confirmLeaveIfDirty())) return
     bypassBlockerRef.current = true
     navigate('/print/confirm', {
       state: { items, excludedAlerts: pageExcludedAlerts },
     })
   }
 
-  const handleCancel = () => {
-    if (!confirmLeaveIfDirty()) return
+  const handleCancel = async () => {
+    if (!(await confirmLeaveIfDirty())) return
     bypassBlockerRef.current = true
     clearDraft()
+    clearPrintNengaSelectMode()
     navigate('/addresses')
   }
 
@@ -235,6 +261,7 @@ export function PrintPreviewPage() {
           items: withVisibility,
         })
         skippedTestPrint = Boolean(batchResult.skipped)
+        clearPrintNengaSelectMode()
       } catch (sendErr) {
         console.error('create_postcard_sends_batch failed:', sendErr)
         if (isMochuSendBatchError(sendErr)) {
@@ -294,6 +321,7 @@ export function PrintPreviewPage() {
         postcardType: typeForRetry,
         items: pendingSnapshots,
       })
+      clearPrintNengaSelectMode()
       setPendingPrintJobId(null)
       setPendingSnapshots(null)
       pendingTypeRef.current = null
@@ -351,7 +379,7 @@ export function PrintPreviewPage() {
   return (
     <div className="print-page print-preview-page">
       <div className="print-page-header print-preview-header">
-        <button type="button" onClick={handleBack} disabled={busy}>
+        <button type="button" onClick={() => void handleBack()} disabled={busy}>
           ← 戻る
         </button>
         <h1 className="print-page-title">印刷プレビュー</h1>
@@ -394,7 +422,7 @@ export function PrintPreviewPage() {
             PDFを再ダウンロード
           </button>
         )}
-        <button type="button" onClick={handleCancel} disabled={busy}>
+        <button type="button" onClick={() => void handleCancel()} disabled={busy}>
           キャンセル
         </button>
       </div>
@@ -428,9 +456,11 @@ export function PrintPreviewPage() {
             type="button"
             className="btn btn-label btn-normal"
             onClick={() => {
-              if (!confirmLeaveIfDirty()) return
-              bypassBlockerRef.current = true
-              navigate('/print/select')
+              void (async () => {
+                if (!(await confirmLeaveIfDirty())) return
+                bypassBlockerRef.current = true
+                navigate(printSelectPathForMode())
+              })()
             }}
             disabled={busy}
           >

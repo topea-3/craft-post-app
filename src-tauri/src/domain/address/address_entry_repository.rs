@@ -93,6 +93,27 @@ pub trait AddressEntryRepository {
     &self,
     active_only: bool,
   ) -> Result<Vec<Uuid>, AddressRepositoryError>;
+
+  /// 送付年 Y の年賀状受取があり、同年の年賀状送付が無い有効な宛名。
+  async fn list_unsent_nenga_from_receipts(
+    &self,
+    nenga_year: i32,
+  ) -> Result<Vec<UnsentNengaFromReceiptRow>, AddressRepositoryError>;
+
+  /// 有効かつ現在対象外の ID だけを対象へ戻す。更新行数を返す。
+  async fn enable_nenga_send_targets(
+    &self,
+    ids: &[String],
+    updated_at: &str,
+  ) -> Result<i64, AddressRepositoryError>;
+}
+
+/// 出し忘れ一覧の 1 行。差出人ラベルと前年喪中フラグを含む。
+#[derive(Debug)]
+pub struct UnsentNengaFromReceiptRow {
+  pub entry: AddressEntry,
+  pub previous_year_mochu: bool,
+  pub sender_label: Option<String>,
 }
 
 /// DB 行用の素の構造体。

@@ -91,57 +91,78 @@ fn sender_display_name_sql(se_alias: &str) -> String {
   )
 }
 
-fn build_search_where_clause(query: &PostcardSendSearchQuery) -> String {
-  let mut s = String::new();
+fn push_send_search_filters(
+  qb: &mut sqlx::QueryBuilder<sqlx::Sqlite>,
+  query: &PostcardSendSearchQuery,
+) {
   if !query.include_deleted {
-    s.push_str(" AND ps.deleted_at IS NULL");
+    qb.push(" AND ps.deleted_at IS NULL");
   }
-  if query.year.is_some() {
-    s.push_str(" AND ps.send_year = ?");
+  if let Some(year) = query.year {
+    qb.push(" AND ps.send_year = ");
+    qb.push_bind(year);
   }
-  if query.postcard_type.is_some() {
-    s.push_str(" AND ps.postcard_type = ?");
+  if let Some(postcard_type) = query.postcard_type {
+    qb.push(" AND ps.postcard_type = ");
+    qb.push_bind(postcard_type.as_str());
   }
-  if query.address_entry_id.is_some() {
-    s.push_str(" AND ps.address_entry_id = ?");
+  if let Some(address_entry_id) = query.address_entry_id {
+    qb.push(" AND ps.address_entry_id = ");
+    qb.push_bind(address_entry_id.to_string());
   }
-  if query.source.is_some() {
-    s.push_str(" AND ps.source = ?");
+  if let Some(source) = query.source {
+    qb.push(" AND ps.source = ");
+    qb.push_bind(source.as_str());
   }
-  if query.keyword.is_some() {
+  if let Some(keyword) = &query.keyword {
+    let pattern = escape_like_pattern(keyword);
     let display = address_display_name_sql("ae");
     let sender_display = sender_display_name_sql("se");
-    // live + snapshot（フィールド別・表示名連結）を常に OR
-    s.push_str(&format!(
-      " AND (
-          {display} LIKE ? ESCAPE '\\' OR
-          IFNULL(se.label, '') LIKE ? ESCAPE '\\' OR
-          {sender_display} LIKE ? ESCAPE '\\' OR
-          IFNULL(ps.memo, '') LIKE ? ESCAPE '\\' OR
-          IFNULL(json_extract(ps.address_snapshot, '$.primary_last'), '') LIKE ? ESCAPE '\\' OR
-          IFNULL(json_extract(ps.address_snapshot, '$.primary_first'), '') LIKE ? ESCAPE '\\' OR
-          TRIM(
-            IFNULL(json_extract(ps.address_snapshot, '$.primary_last'), '') || ' ' ||
-            IFNULL(json_extract(ps.address_snapshot, '$.primary_first'), '')
-          ) LIKE ? ESCAPE '\\' OR
-          IFNULL(json_extract(ps.sender_snapshot, '$.primary_last'), '') LIKE ? ESCAPE '\\' OR
-          IFNULL(json_extract(ps.sender_snapshot, '$.primary_first'), '') LIKE ? ESCAPE '\\' OR
-          TRIM(
-            IFNULL(json_extract(ps.sender_snapshot, '$.primary_last'), '') || ' ' ||
-            IFNULL(json_extract(ps.sender_snapshot, '$.primary_first'), '')
-          ) LIKE ? ESCAPE '\\'
-        )"
-    ));
+    qb.push(" AND ( ");
+    qb.push(display);
+    qb.push(" LIKE ");
+    qb.push_bind(pattern.clone());
+    qb.push(" ESCAPE '\\' OR IFNULL(se.label, '') LIKE ");
+    qb.push_bind(pattern.clone());
+    qb.push(" ESCAPE '\\' OR ");
+    qb.push(sender_display);
+    qb.push(" LIKE ");
+    qb.push_bind(pattern.clone());
+    qb.push(" ESCAPE '\\' OR IFNULL(ps.memo, '') LIKE ");
+    qb.push_bind(pattern.clone());
+    qb.push(
+      " ESCAPE '\\' OR IFNULL(json_extract(ps.address_snapshot, '$.primary_last'), '') LIKE ",
+    );
+    qb.push_bind(pattern.clone());
+    qb.push(
+      " ESCAPE '\\' OR IFNULL(json_extract(ps.address_snapshot, '$.primary_first'), '') LIKE ",
+    );
+    qb.push_bind(pattern.clone());
+    qb.push(
+      " ESCAPE '\\' OR TRIM( IFNULL(json_extract(ps.address_snapshot, '$.primary_last'), '') || ' ' || IFNULL(json_extract(ps.address_snapshot, '$.primary_first'), '') ) LIKE ",
+    );
+    qb.push_bind(pattern.clone());
+    qb.push(
+      " ESCAPE '\\' OR IFNULL(json_extract(ps.sender_snapshot, '$.primary_last'), '') LIKE ",
+    );
+    qb.push_bind(pattern.clone());
+    qb.push(
+      " ESCAPE '\\' OR IFNULL(json_extract(ps.sender_snapshot, '$.primary_first'), '') LIKE ",
+    );
+    qb.push_bind(pattern.clone());
+    qb.push(
+      " ESCAPE '\\' OR TRIM( IFNULL(json_extract(ps.sender_snapshot, '$.primary_last'), '') || ' ' || IFNULL(json_extract(ps.sender_snapshot, '$.primary_first'), '') ) LIKE ",
+    );
+    qb.push_bind(pattern);
+    qb.push(" ESCAPE '\\' )");
   }
-  s
 }
 
-fn build_search_order_clause(sort_order: &SortOrder) -> String {
-  let order = match sort_order {
+fn send_search_order(sort_order: &SortOrder) -> &'static str {
+  match sort_order {
     SortOrder::Asc => "ps.sent_on ASC, ps.id ASC",
     SortOrder::Desc => "ps.sent_on DESC, ps.id ASC",
-  };
-  format!(" ORDER BY {}", order)
+  }
 }
 
 fn map_row_to_db(row: &sqlx::sqlite::SqliteRow) -> DbPostcardSendRow {
@@ -229,154 +250,81 @@ async fn resolve_contexts(
   Ok((address, sender))
 }
 
-fn bind_search_params<'q>(
-  mut q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
-  query: &PostcardSendSearchQuery,
-) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
-  if let Some(year) = query.year {
-    q = q.bind(year);
-  }
+fn push_status_select_extra(qb: &mut sqlx::QueryBuilder<sqlx::Sqlite>, query: &SendStatusQuery) {
+  qb.push(
+    "( SELECT MAX(ps_agg.sent_on) FROM postcard_sends ps_agg \
+       WHERE ps_agg.address_entry_id = ae.id AND ps_agg.deleted_at IS NULL",
+  );
   if let Some(postcard_type) = query.postcard_type {
-    q = q.bind(postcard_type.as_str());
+    qb.push(" AND ps_agg.postcard_type = ");
+    qb.push_bind(postcard_type.as_str());
   }
-  if let Some(address_entry_id) = query.address_entry_id {
-    q = q.bind(address_entry_id.to_string());
+  qb.push(
+    " ) AS last_sent_on, \
+     ( SELECT COUNT(*) FROM postcard_sends ps_agg \
+       WHERE ps_agg.address_entry_id = ae.id AND ps_agg.deleted_at IS NULL",
+  );
+  if let Some(postcard_type) = query.postcard_type {
+    qb.push(" AND ps_agg.postcard_type = ");
+    qb.push_bind(postcard_type.as_str());
   }
-  if let Some(source) = query.source {
-    q = q.bind(source.as_str());
+  qb.push(" ) AS send_count");
+}
+
+fn push_status_where(qb: &mut sqlx::QueryBuilder<sqlx::Sqlite>, query: &SendStatusQuery) {
+  qb.push(" ae.archived_at IS NULL ");
+  if let Some(receipt_year) = query.receipt_year {
+    qb.push(
+      " AND EXISTS ( \
+         SELECT 1 FROM postcard_receipts pr \
+         WHERE pr.address_entry_id = ae.id \
+           AND pr.deleted_at IS NULL \
+           AND pr.address_entry_id IS NOT NULL \
+           AND pr.receipt_year = ",
+    );
+    qb.push_bind(receipt_year);
+    qb.push(" )");
   }
   if let Some(keyword) = &query.keyword {
     let pattern = escape_like_pattern(keyword);
-    // live address display, sender label, sender display, memo,
-    // address snapshot last/first/concat, sender snapshot last/first/concat
-    q = q
-      .bind(pattern.clone())
-      .bind(pattern.clone())
-      .bind(pattern.clone())
-      .bind(pattern.clone())
-      .bind(pattern.clone())
-      .bind(pattern.clone())
-      .bind(pattern.clone())
-      .bind(pattern.clone())
-      .bind(pattern.clone())
-      .bind(pattern);
+    let display = address_display_name_sql("ae");
+    let address_line = address_line_sql("ae");
+    qb.push(" AND (");
+    qb.push(display);
+    qb.push(" LIKE ");
+    qb.push_bind(pattern.clone());
+    qb.push(" ESCAPE '\\' OR ");
+    qb.push(address_line);
+    qb.push(" LIKE ");
+    qb.push_bind(pattern);
+    qb.push(" ESCAPE '\\') ");
   }
-  q
-}
-
-fn build_status_where(query: &SendStatusQuery) -> (String, String) {
-  let display = address_display_name_sql("ae");
-  let address_line = address_line_sql("ae");
-
-  let mut population = String::from(" ae.archived_at IS NULL ");
-
-  if query.receipt_year.is_some() {
-    population.push_str(
-      r#"
-      AND EXISTS (
-        SELECT 1 FROM postcard_receipts pr
-        WHERE pr.address_entry_id = ae.id
-          AND pr.deleted_at IS NULL
-          AND pr.address_entry_id IS NOT NULL
-          AND pr.receipt_year = ?
-      )
-    "#,
-    );
-  }
-
-  if query.keyword.is_some() {
-    population.push_str(&format!(
-      " AND ({display} LIKE ? ESCAPE '\\' OR {address_line} LIKE ? ESCAPE '\\') "
-    ));
-  }
-
-  let type_pred = if query.postcard_type.is_some() {
-    " AND ps.postcard_type = ? "
-  } else {
-    ""
-  };
-
-  let status_pred = match query.status {
-    SendStatusFilter::Sent => format!(
-      r#"
-      AND EXISTS (
-        SELECT 1 FROM postcard_sends ps
-        WHERE ps.address_entry_id = ae.id
-          AND ps.deleted_at IS NULL
-          AND ps.send_year = ?
-          {type_pred}
-      )
-    "#
-    ),
-    SendStatusFilter::Unsent => format!(
-      r#"
-      AND NOT EXISTS (
-        SELECT 1 FROM postcard_sends ps
-        WHERE ps.address_entry_id = ae.id
-          AND ps.deleted_at IS NULL
-          AND ps.send_year = ?
-          {type_pred}
-      )
-    "#
-    ),
-  };
-
-  let agg_type_pred = if query.postcard_type.is_some() {
-    " AND ps_agg.postcard_type = ? "
-  } else {
-    ""
-  };
-
-  let select_extra = format!(
-    r#"
-      (
-        SELECT MAX(ps_agg.sent_on)
-        FROM postcard_sends ps_agg
-        WHERE ps_agg.address_entry_id = ae.id
-          AND ps_agg.deleted_at IS NULL
-          {agg_type_pred}
-      ) AS last_sent_on,
-      (
-        SELECT COUNT(*)
-        FROM postcard_sends ps_agg
-        WHERE ps_agg.address_entry_id = ae.id
-          AND ps_agg.deleted_at IS NULL
-          {agg_type_pred}
-      ) AS send_count
-    "#
-  );
-
-  let where_clause = format!("{population} {status_pred}");
-  (where_clause, select_extra)
-}
-
-fn bind_status_params<'q>(
-  mut q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
-  query: &SendStatusQuery,
-  for_list: bool,
-) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
-  // list SELECT の相関サブクエリが WHERE より先に現れるため、集約 type を先に bind する。
-  // count: receipt → keyword → status year → status type
-  // list:  agg type×2 → receipt → keyword → status year → status type → limit/offset
-  if for_list {
-    if let Some(postcard_type) = query.postcard_type {
-      q = q
-        .bind(postcard_type.as_str())
-        .bind(postcard_type.as_str());
+  match query.status {
+    SendStatusFilter::Sent => {
+      qb.push(
+        " AND EXISTS ( \
+           SELECT 1 FROM postcard_sends ps \
+           WHERE ps.address_entry_id = ae.id \
+             AND ps.deleted_at IS NULL \
+             AND ps.send_year = ",
+      );
+    }
+    SendStatusFilter::Unsent => {
+      qb.push(
+        " AND NOT EXISTS ( \
+           SELECT 1 FROM postcard_sends ps \
+           WHERE ps.address_entry_id = ae.id \
+             AND ps.deleted_at IS NULL \
+             AND ps.send_year = ",
+      );
     }
   }
-  if let Some(receipt_year) = query.receipt_year {
-    q = q.bind(receipt_year);
-  }
-  if let Some(keyword) = &query.keyword {
-    let pattern = escape_like_pattern(keyword);
-    q = q.bind(pattern.clone()).bind(pattern);
-  }
-  q = q.bind(query.year);
+  qb.push_bind(query.year);
   if let Some(postcard_type) = query.postcard_type {
-    q = q.bind(postcard_type.as_str());
+    qb.push(" AND ps.postcard_type = ");
+    qb.push_bind(postcard_type.as_str());
   }
-  q
+  qb.push(" )");
 }
 
 #[async_trait::async_trait]
@@ -512,49 +460,35 @@ impl PostcardSendRepository for SqlxPostcardSendRepository {
     &self,
     query: PostcardSendSearchQuery,
   ) -> Result<(Vec<PostcardSendWithContext>, i64), PostcardSendRepositoryError> {
-    let where_extra = build_search_where_clause(&query);
-    let order_clause = build_search_order_clause(&query.sort_order);
-
-    let count_sql = format!(
-      r#"
-        SELECT COUNT(*) AS cnt
-        FROM postcard_sends ps
-        LEFT JOIN address_entries ae ON ps.address_entry_id = ae.id
-        LEFT JOIN sender_entries se ON ps.sender_entry_id = se.id
-        WHERE 1=1
-        {where_extra}
-      "#
+    let mut count_qb = sqlx::QueryBuilder::new(
+      "SELECT COUNT(*) AS cnt FROM postcard_sends ps \
+       LEFT JOIN address_entries ae ON ps.address_entry_id = ae.id \
+       LEFT JOIN sender_entries se ON ps.sender_entry_id = se.id \
+       WHERE 1=1",
     );
+    push_send_search_filters(&mut count_qb, &query);
 
-    let list_sql = format!(
-      r#"
-        SELECT
-          ps.id, ps.print_job_id, ps.address_entry_id, ps.sender_entry_id,
-          ps.sender_snapshot, ps.address_snapshot, ps.postcard_type,
-          ps.sent_on, ps.send_year, ps.source, ps.memo,
-          ps.created_at, ps.updated_at, ps.deleted_at
-        FROM postcard_sends ps
-        LEFT JOIN address_entries ae ON ps.address_entry_id = ae.id
-        LEFT JOIN sender_entries se ON ps.sender_entry_id = se.id
-        WHERE 1=1
-        {where_extra}
-        {order_clause}
-        LIMIT ? OFFSET ?
-      "#
+    let mut list_qb = sqlx::QueryBuilder::new(
+      "SELECT ps.id, ps.print_job_id, ps.address_entry_id, ps.sender_entry_id, \
+              ps.sender_snapshot, ps.address_snapshot, ps.postcard_type, \
+              ps.sent_on, ps.send_year, ps.source, ps.memo, \
+              ps.created_at, ps.updated_at, ps.deleted_at \
+       FROM postcard_sends ps \
+       LEFT JOIN address_entries ae ON ps.address_entry_id = ae.id \
+       LEFT JOIN sender_entries se ON ps.sender_entry_id = se.id \
+       WHERE 1=1",
     );
-
-    let mut count_q = sqlx::query(&count_sql);
-    count_q = bind_search_params(count_q, &query);
-
-    let mut list_q = sqlx::query(&list_sql);
-    list_q = bind_search_params(list_q, &query);
-    list_q = list_q
-      .bind(query.pagination.limit)
-      .bind(query.pagination.offset);
+    push_send_search_filters(&mut list_qb, &query);
+    list_qb.push(" ORDER BY ");
+    list_qb.push(send_search_order(&query.sort_order));
+    list_qb.push(" LIMIT ");
+    list_qb.push_bind(query.pagination.limit);
+    list_qb.push(" OFFSET ");
+    list_qb.push_bind(query.pagination.offset);
 
     let mut tx = self.pool.begin().await?;
-    let total: i64 = count_q.fetch_one(&mut *tx).await?.get("cnt");
-    let rows = list_q.fetch_all(&mut *tx).await?;
+    let total: i64 = count_qb.build().fetch_one(&mut *tx).await?.get("cnt");
+    let rows = list_qb.build().fetch_all(&mut *tx).await?;
     tx.commit().await?;
 
     let mut items = Vec::with_capacity(rows.len());
@@ -668,47 +602,34 @@ impl PostcardSendRepository for SqlxPostcardSendRepository {
     &self,
     query: SendStatusQuery,
   ) -> Result<(Vec<SendStatusItem>, i64), PostcardSendRepositoryError> {
-    let (where_clause, select_extra) = build_status_where(&query);
     let display = address_display_name_sql("ae");
     let address_line = address_line_sql("ae");
 
-    let count_sql = format!(
-      r#"
-        SELECT COUNT(*) AS cnt
-        FROM address_entries ae
-        WHERE {where_clause}
-      "#
+    let mut count_qb =
+      sqlx::QueryBuilder::new("SELECT COUNT(*) AS cnt FROM address_entries ae WHERE ");
+    push_status_where(&mut count_qb, &query);
+
+    let mut list_qb = sqlx::QueryBuilder::new("SELECT ae.id AS address_entry_id, ");
+    list_qb.push(display);
+    list_qb.push(" AS display_name, ");
+    list_qb.push(address_line);
+    list_qb.push(" AS address_summary, ");
+    push_status_select_extra(&mut list_qb, &query);
+    list_qb.push(" FROM address_entries ae WHERE ");
+    push_status_where(&mut list_qb, &query);
+    list_qb.push(
+      " ORDER BY \
+         COALESCE(ae.primary_kana_last, ae.primary_last) ASC, \
+         COALESCE(ae.primary_kana_first, ae.primary_first) ASC, \
+         ae.id ASC LIMIT ",
     );
-
-    let list_sql = format!(
-      r#"
-        SELECT
-          ae.id AS address_entry_id,
-          {display} AS display_name,
-          {address_line} AS address_summary,
-          {select_extra}
-        FROM address_entries ae
-        WHERE {where_clause}
-        ORDER BY
-          COALESCE(ae.primary_kana_last, ae.primary_last) ASC,
-          COALESCE(ae.primary_kana_first, ae.primary_first) ASC,
-          ae.id ASC
-        LIMIT ? OFFSET ?
-      "#
-    );
-
-    let mut count_q = sqlx::query(&count_sql);
-    count_q = bind_status_params(count_q, &query, false);
-
-    let mut list_q = sqlx::query(&list_sql);
-    list_q = bind_status_params(list_q, &query, true);
-    list_q = list_q
-      .bind(query.pagination.limit)
-      .bind(query.pagination.offset);
+    list_qb.push_bind(query.pagination.limit);
+    list_qb.push(" OFFSET ");
+    list_qb.push_bind(query.pagination.offset);
 
     let mut tx = self.pool.begin().await?;
-    let total: i64 = count_q.fetch_one(&mut *tx).await?.get("cnt");
-    let rows = list_q.fetch_all(&mut *tx).await?;
+    let total: i64 = count_qb.build().fetch_one(&mut *tx).await?.get("cnt");
+    let rows = list_qb.build().fetch_all(&mut *tx).await?;
     tx.commit().await?;
 
     let mut items = Vec::with_capacity(rows.len());

@@ -6,6 +6,7 @@ import { PostcardSendForm } from './PostcardSendForm'
 import type { PostcardSendDto, PostcardSendFormValues } from './types'
 import { formValuesFromDetail, fromPostcardSendDtoToDetail } from './types'
 import { usePostcardSendForm } from './usePostcardSendForm'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 type LoadedProps = {
   id: string
@@ -21,6 +22,7 @@ function PostcardSendEditLoaded({
   baselineSentOn,
 }: LoadedProps) {
   const navigate = useNavigate()
+  const confirm = useConfirm()
 
   const onSuccess = useMemo(
     () => () => {
@@ -39,9 +41,9 @@ function PostcardSendEditLoaded({
     onSuccess,
   })
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (form.isDirty) {
-      const confirmed = window.confirm('入力内容を破棄して詳細に戻りますか？')
+      const confirmed = await confirm('入力内容を破棄して詳細に戻りますか？')
       if (!confirmed) return
     }
     navigate(`/sends/${id}`)

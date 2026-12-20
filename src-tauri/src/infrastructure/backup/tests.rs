@@ -106,6 +106,8 @@ async fn migrate_upto(path: &Path, version: i64) -> SqlitePool {
     ignore_missing: false,
     locking: true,
     no_tx: false,
+    table_name: std::borrow::Cow::Borrowed("_sqlx_migrations"),
+    create_schemas: std::borrow::Cow::Borrowed(&[]),
   };
   migrator.run(&pool).await.unwrap();
   pool

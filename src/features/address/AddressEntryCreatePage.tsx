@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAddressEntryForm } from './useAddressEntryForm'
 import { AddressEntryForm } from './AddressEntryForm'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 export type AddressEntryCreatePageProps = {
   onCreated?: () => void
@@ -10,6 +11,7 @@ export type AddressEntryCreatePageProps = {
 
 export function AddressEntryCreatePage({ onCreated, onCancel }: AddressEntryCreatePageProps) {
   const navigate = useNavigate()
+  const confirm = useConfirm()
 
   const handleSuccess = useCallback(() => {
     if (onCreated) {
@@ -36,9 +38,9 @@ export function AddressEntryCreatePage({ onCreated, onCancel }: AddressEntryCrea
     submit,
   } = useAddressEntryForm(handleSuccess)
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (isDirty) {
-      const confirmed = window.confirm(
+      const confirmed = await confirm(
         '編集中の内容を破棄して一覧に戻ります。よろしいですか？',
       )
       if (!confirmed) return

@@ -13,6 +13,7 @@ function item(
   addressLine1: string,
   senderLine1 = '差出人住所',
   sender: Partial<PrintJobItem['sender']> = {},
+  address: Partial<PrintJobItem['address']> = {},
 ): PrintJobItem {
   return {
     address: {
@@ -25,6 +26,7 @@ function item(
       primaryFirst: '太郎',
       coRecipients: [],
       honorificPrint: '様',
+      ...address,
     },
     sender: {
       senderEntryId: 'sender-1',
@@ -127,6 +129,40 @@ describe('PostcardPreviewCanvas recipient address wrap', () => {
     expect(line3?.textContent).toBe(building)
     expect(parseFloat((line3 as HTMLElement).style.fontSize)).toBeCloseTo(9.6)
     expect(coName).toHaveStyle({ left: '4mm' })
+  })
+
+  it('converts halfwidth hyphens in recipient and sender addresses on the canvas', () => {
+    const { container } = render(
+      <PostcardPreviewCanvas
+        item={item(
+          '区1-2',
+          '市3-4',
+          { addressLine2: '1-2-3', addressLine3: 'ビルA-301' },
+          { addressLine2: '神南5-6', addressLine3: '館B-101', primaryLast: '山-田' },
+        )}
+        layoutSpec={nengaLayoutSpec}
+        layoutOffsets={createDefaultLayoutOffsets()}
+        selectedLayerId={null}
+        onSelectLayer={() => {}}
+        onOffsetChange={() => {}}
+        captureMode
+      />,
+    )
+    const recipient1 = container.querySelector('[data-print-layer="recipient.address1"]')
+    const recipient2 = container.querySelector('[data-print-layer="recipient.address2"]')
+    const recipient3 = container.querySelector('[data-print-layer="recipient.address3"]')
+    const sender1 = container.querySelector('[data-print-layer="sender.address1"]')
+    const sender2 = container.querySelector('[data-print-layer="sender.address2"]')
+    const sender3 = container.querySelector('[data-print-layer="sender.address3"]')
+    const recipientName = container.querySelector('[data-print-layer="recipient.primaryLast"]')
+
+    expect(recipient1?.textContent).toBe('区1－2')
+    expect(recipient2?.textContent).toBe('神南5－6')
+    expect(recipient3?.textContent).toBe('館B－101')
+    expect(sender1?.textContent).toBe('市3－4')
+    expect(sender2?.textContent).toBe('1－2－3')
+    expect(sender3?.textContent).toBe('ビルA－301')
+    expect(recipientName?.textContent).toBe('山-田')
   })
 
   it('keeps an 18 character recipient address on one column for mochu', () => {

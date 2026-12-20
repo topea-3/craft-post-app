@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { PostcardSendEditPage } from './PostcardSendEditPage'
+import { ConfirmDialogProvider } from '../../components/ui/ConfirmDialogProvider'
 import type { PostcardSendDto } from './types'
 import { POSTCARD_SEND_OPERATION_ERROR_MESSAGE } from './messages'
 
@@ -36,11 +37,13 @@ function sampleDto(overrides: Partial<PostcardSendDto> = {}): PostcardSendDto {
 
 function renderEditPage(id = 'send-1') {
   return render(
-    <MemoryRouter initialEntries={[`/sends/${id}/edit`]}>
-      <Routes>
-        <Route path="/sends/:id/edit" element={<PostcardSendEditPage />} />
-      </Routes>
-    </MemoryRouter>,
+    <ConfirmDialogProvider>
+      <MemoryRouter initialEntries={[`/sends/${id}/edit`]}>
+        <Routes>
+          <Route path="/sends/:id/edit" element={<PostcardSendEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    </ConfirmDialogProvider>,
   )
 }
 

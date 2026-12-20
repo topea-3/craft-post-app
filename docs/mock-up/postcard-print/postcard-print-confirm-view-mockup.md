@@ -3,6 +3,7 @@
 - **画面 ID**: `PRT002`
 - **画面名**: 差出人確認（読み取り専用）
 - **設計書**: [postcard-address-print-v1-design.md](../../design/postcard-address-print-v1-design.md)
+- **TOP-49**: 出し忘れモードの戻り先は PRT001 ではなく PRT001U
 
 ---
 
@@ -38,7 +39,8 @@ PRT001 で除外後の**有効な印刷対象**について、宛名と紐づき
 
 | 操作 | 挙動 |
 |------|------|
-| プレビューへ | PRT003。種別は PRT003 入場時に選択 |
-| 戻る | PRT001 |
+| プレビューへ | PRT003。種別は PRT000 で確定済み |
+| 戻る | `printNengaSelectMode === unsent` なら PRT001U、それ以外は PRT001 |
+| キャンセル | draft とモードを破棄する |
 
 **禁止**: 差出人のラジオ選択、SenderAddressLink の更新、`set_sender_for_address_entry` 相当の呼び出し

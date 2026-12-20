@@ -8,15 +8,18 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use sqlx::{Row, SqlitePool};
 use crate::infrastructure::db::AppDb;
-use tauri::{Manager, State};
+use tauri::path::BaseDirectory;
+use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
 use crate::infrastructure::logging::{ApiLogDebugSettingsDto, ApiLogger};
+use crate::infrastructure::sql_query::push_in_binds;
 
 use crate::domain::address::address::Address;
 use crate::domain::address::address_entry::{AddressEntry, AddressEntryId};
 use crate::domain::address::address_entry_repository::{
   AddressEntryRepository, AddressSearchQuery, Pagination, SortKey, SortOrder,
+  UnsentNengaFromReceiptRow,
 };
 use crate::domain::address::honorific::Honorific;
 use crate::domain::address::memo::Memo;
@@ -136,6 +139,11 @@ const NENGA_TARGET_REVIEW_TOO_MANY_MESSAGE: &str =
   "候補が 2000 件を超えています。条件を確認してください。";
 const NENGA_TARGET_DISABLE_EMPTY_MESSAGE: &str = "更新する宛名を選択してください。";
 const NENGA_TARGET_DISABLE_TOO_MANY_MESSAGE: &str = "一度に更新できるのは 2000 件までです。";
+const NENGA_TARGET_ENABLE_EMPTY_MESSAGE: &str = "対象に戻す宛名を選択してください。";
+const UNSENT_NENGA_TEST_PRINT_MESSAGE: &str =
+  "出し忘れ分の作成は、年賀状の送付年が決まる期間だけ使えます。";
+const UNSENT_NENGA_TOO_MANY_MESSAGE: &str =
+  "作成できる候補が 2000 件を超えています。条件を確認してください。";
 
 fn map_sender_write_error(e: SenderRepositoryError, log_context: &str, fallback_code: &str) -> AppError {
   match e {
@@ -179,7 +187,9 @@ pub fn run() {
       get_address_entry,
       list_nenga_target_review,
       disable_nenga_send_targets,
+      enable_nenga_send_targets,
       list_nenga_send_excluded_address_entry_ids,
+      list_unsent_nenga_from_receipts,
       create_sender_entry,
       update_sender_entry,
       list_sender_entries,
@@ -218,6 +228,7 @@ pub fn run() {
       crate::infrastructure::backup::commands::create_backup,
       crate::infrastructure::backup::commands::inspect_backup,
       crate::infrastructure::backup::commands::restore_backup,
+      get_bundled_licenses,
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
@@ -226,6 +237,20 @@ pub fn run() {
 #[tauri::command]
 fn get_api_log_debug_settings(logger: State<'_, Arc<ApiLogger>>) -> ApiLogDebugSettingsDto {
   logger.get_settings()
+}
+
+#[tauri::command]
+fn get_bundled_licenses(
+  app: AppHandle,
+) -> Result<crate::infrastructure::licenses::BundledLicensesDto, String> {
+  let resource_dir = app
+    .path()
+    .resolve("licenses", BaseDirectory::Resource)
+    .ok();
+  crate::infrastructure::licenses::get_bundled_licenses_impl(
+    resource_dir.as_deref(),
+    &crate::infrastructure::licenses::fallback_license_dir(),
+  )
 }
 
 #[tauri::command]
@@ -858,6 +883,143 @@ async fn list_nenga_send_excluded_address_entry_ids_impl(
   Ok(ids.into_iter().map(|id| id.to_string()).collect())
 }
 
+fn parse_nenga_target_ids(ids: Vec<String>, max_rows: usize) -> Result<(Vec<String>, i64), String> {
+  let mut seen = std::collections::HashSet::new();
+  let mut unique_valid = Vec::new();
+  let mut skipped_invalid = 0i64;
+  for id in ids {
+    if !seen.insert(id.clone()) {
+      continue;
+    }
+    if Uuid::parse_str(&id).is_err() {
+      skipped_invalid += 1;
+      continue;
+    }
+    unique_valid.push(id);
+  }
+  if unique_valid.len() + skipped_invalid as usize > max_rows {
+    return Err(String::from(AppError::Validation(
+      NENGA_TARGET_DISABLE_TOO_MANY_MESSAGE.to_string(),
+    )));
+  }
+  Ok((unique_valid, skipped_invalid))
+}
+
+#[tauri::command]
+async fn enable_nenga_send_targets(
+  pool: State<'_, AppDb>,
+  ids: Vec<String>,
+) -> Result<DisableNengaSendTargetsResult, String> {
+  let pool = pool.read().await?;
+  enable_nenga_send_targets_impl(&pool, ids).await
+}
+
+async fn enable_nenga_send_targets_impl(
+  pool: &SqlitePool,
+  ids: Vec<String>,
+) -> Result<DisableNengaSendTargetsResult, String> {
+  if ids.is_empty() {
+    return Err(String::from(AppError::Validation(
+      NENGA_TARGET_ENABLE_EMPTY_MESSAGE.to_string(),
+    )));
+  }
+
+  let (unique_valid, skipped_invalid) =
+    parse_nenga_target_ids(ids, NENGA_TARGET_MAX_ROWS as usize)?;
+  let repo = SqlxAddressEntryRepository::new(pool.clone());
+  let updated_at = Utc::now().to_rfc3339();
+  let updated_count = repo
+    .enable_nenga_send_targets(&unique_valid, &updated_at)
+    .await
+    .map_err(|e| {
+      log::error!("enable_nenga_send_targets failed: {:?}", e);
+      AppError::Repository("ADDR_NENGA_TARGET_ENABLE_FAILED".to_string())
+    })?;
+  let skipped_count = skipped_invalid + unique_valid.len() as i64 - updated_count;
+  Ok(DisableNengaSendTargetsResult {
+    updated_count,
+    skipped_count,
+  })
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct UnsentNengaFromReceiptItem {
+  pub id: String,
+  pub primary_name: PersonNameDto,
+  pub co_recipients: Vec<PersonNameDto>,
+  pub honorific: String,
+  pub postal_code: String,
+  pub address: AddressDto,
+  pub nenga_send_target: bool,
+  pub previous_year_mochu: bool,
+  pub sender_label: Option<String>,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct UnsentNengaFromReceiptResult {
+  pub year: i32,
+  pub items: Vec<UnsentNengaFromReceiptItem>,
+}
+
+fn unsent_nenga_item_from(row: UnsentNengaFromReceiptRow) -> UnsentNengaFromReceiptItem {
+  let dto = AddressEntryDto::from(row.entry);
+  UnsentNengaFromReceiptItem {
+    id: dto.id,
+    primary_name: dto.primary_name,
+    co_recipients: dto.co_recipients,
+    honorific: dto.honorific,
+    postal_code: dto.postal_code,
+    address: dto.address,
+    nenga_send_target: dto.nenga_send_target,
+    previous_year_mochu: row.previous_year_mochu,
+    sender_label: row.sender_label,
+  }
+}
+
+fn is_unsent_nenga_creatable(item: &UnsentNengaFromReceiptItem) -> bool {
+  item.nenga_send_target && !item.previous_year_mochu && item.sender_label.is_some()
+}
+
+#[tauri::command]
+async fn list_unsent_nenga_from_receipts(
+  pool: State<'_, AppDb>,
+) -> Result<UnsentNengaFromReceiptResult, String> {
+  let pool = pool.read().await?;
+  list_unsent_nenga_from_receipts_impl(&pool, PostcardSend::local_today()).await
+}
+
+async fn list_unsent_nenga_from_receipts_impl(
+  pool: &SqlitePool,
+  today: chrono::NaiveDate,
+) -> Result<UnsentNengaFromReceiptResult, String> {
+  let year = match decide_send_year(PostcardType::Nenga, today) {
+    SendYearDecision::Year(year) => year,
+    SendYearDecision::TestPrint => {
+      return Err(String::from(AppError::Validation(
+        UNSENT_NENGA_TEST_PRINT_MESSAGE.to_string(),
+      )));
+    }
+  };
+
+  let repo = SqlxAddressEntryRepository::new(pool.clone());
+  let rows = repo
+    .list_unsent_nenga_from_receipts(year)
+    .await
+    .map_err(|e| {
+      log::error!("list_unsent_nenga_from_receipts failed: {:?}", e);
+      AppError::Repository("PRINT_UNSENT_NENGA_LIST_FAILED".to_string())
+    })?;
+  let items: Vec<UnsentNengaFromReceiptItem> =
+    rows.into_iter().map(unsent_nenga_item_from).collect();
+  let creatable_count = items.iter().filter(|item| is_unsent_nenga_creatable(item)).count();
+  if creatable_count > NENGA_TARGET_MAX_ROWS as usize {
+    return Err(String::from(AppError::Validation(
+      UNSENT_NENGA_TOO_MANY_MESSAGE.to_string(),
+    )));
+  }
+  Ok(UnsentNengaFromReceiptResult { year, items })
+}
+
 #[tauri::command]
 async fn create_sender_entry(
   pool: State<'_, AppDb>,
@@ -1222,21 +1384,12 @@ async fn validate_active_address_entries(
   let mut found = 0i64;
 
   for chunk in unique.chunks(IN_CHUNK_SIZE) {
-    let placeholders = chunk
-      .iter()
-      .enumerate()
-      .map(|(i, _)| format!("?{}", i + 1))
-      .collect::<Vec<_>>()
-      .join(",");
-    let sql = format!(
-      "SELECT COUNT(*) AS cnt FROM address_entries WHERE archived_at IS NULL AND id IN ({})",
-      placeholders
+    let mut qb = sqlx::QueryBuilder::new(
+      "SELECT COUNT(*) AS cnt FROM address_entries WHERE archived_at IS NULL AND id IN ",
     );
-    let mut q = sqlx::query(&sql);
-    for id in chunk {
-      q = q.bind(id);
-    }
-    let cnt: i64 = q
+    push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+    let cnt: i64 = qb
+      .build()
       .fetch_one(pool)
       .await
       .map_err(|e| {
@@ -2152,20 +2305,11 @@ async fn filter_active_address_entry_ids_impl(
     return Ok(vec![]);
   }
 
-  let placeholders = uuid_strings
-    .iter()
-    .enumerate()
-    .map(|(i, _)| format!("?{}", i + 1))
-    .collect::<Vec<_>>()
-    .join(", ");
-  let sql = format!(
-    "SELECT id FROM address_entries WHERE archived_at IS NULL AND id IN ({placeholders})"
+  let mut qb = sqlx::QueryBuilder::new(
+    "SELECT id FROM address_entries WHERE archived_at IS NULL AND id IN ",
   );
-  let mut query = sqlx::query(&sql);
-  for id in &uuid_strings {
-    query = query.bind(id);
-  }
-  let rows = query.fetch_all(pool).await.map_err(|e| {
+  push_in_binds(&mut qb, uuid_strings.iter().map(String::as_str));
+  let rows = qb.build().fetch_all(pool).await.map_err(|e| {
     log::error!("filter_active_address_entry_ids failed: {:?}", e);
     String::from(AppError::Repository("PRINT_FILTER_ACTIVE_FAILED".to_string()))
   })?;
@@ -2218,20 +2362,11 @@ async fn resolve_print_job_items_impl(
   if !ordered_valid.is_empty() {
     const IN_CHUNK_SIZE: usize = 100;
     for chunk in ordered_valid.chunks(IN_CHUNK_SIZE) {
-      let placeholders = chunk
-        .iter()
-        .enumerate()
-        .map(|(i, _)| format!("?{}", i + 1))
-        .collect::<Vec<_>>()
-        .join(",");
-      let sql = format!(
-        "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE id IN ({placeholders})"
-      );
-      let mut q = sqlx::query(&sql);
-      for id in chunk {
-        q = q.bind(id);
-      }
-      let rows = q.fetch_all(pool).await.map_err(|e| {
+      let mut qb = sqlx::QueryBuilder::new(format!(
+        "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE id IN "
+      ));
+      push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+      let rows = qb.build().fetch_all(pool).await.map_err(|e| {
         log::error!("resolve_print_job_items address lookup failed: {:?}", e);
         String::from(AppError::Repository("PRINT_RESOLVE_FAILED".to_string()))
       })?;
@@ -2267,25 +2402,12 @@ async fn resolve_print_job_items_impl(
     let addr_ids: Vec<String> = resolved_entries.iter().map(|(id, _)| id.clone()).collect();
     const IN_CHUNK_SIZE: usize = 100;
     for chunk in addr_ids.chunks(IN_CHUNK_SIZE) {
-      let placeholders = chunk
-        .iter()
-        .enumerate()
-        .map(|(i, _)| format!("?{}", i + 1))
-        .collect::<Vec<_>>()
-        .join(",");
-      let sql = format!(
-        r#"
-          SELECT address_entry_id, sender_entry_id, updated_at
-          FROM sender_address_links
-          WHERE address_entry_id IN ({placeholders})
-          ORDER BY updated_at DESC
-        "#
+      let mut qb = sqlx::QueryBuilder::new(
+        "SELECT address_entry_id, sender_entry_id, updated_at FROM sender_address_links WHERE address_entry_id IN ",
       );
-      let mut q = sqlx::query(&sql);
-      for id in chunk {
-        q = q.bind(id);
-      }
-      let rows = q.fetch_all(pool).await.map_err(|e| {
+      push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+      qb.push(" ORDER BY updated_at DESC");
+      let rows = qb.build().fetch_all(pool).await.map_err(|e| {
         log::error!("resolve_print_job_items sender link lookup failed: {:?}", e);
         String::from(AppError::Repository("PRINT_RESOLVE_FAILED".to_string()))
       })?;

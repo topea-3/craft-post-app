@@ -7,10 +7,12 @@ import { IconEdit, IconFilter, IconPlus, IconSpinner, IconTrash } from '../../co
 import { currentLocalYear } from '../../lib/date'
 import { clampPage, totalPagesFor } from '../../lib/pagination'
 import { POSTCARD_SEND_OPERATION_ERROR_MESSAGE } from './messages'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 import {
   readPrintJobDraftAddressIds,
   replacePrintJobDraftAddressIds,
   syncPrintPostcardType,
+  writePrintNengaSelectModeNormal,
 } from './printHandoff'
 import type { BulkSendLocationState, PostcardType, SendStatusFilter } from './types'
 import {
@@ -120,6 +122,7 @@ export function PostcardSendManagePage() {
 
 function HistoryTab({ active }: { active: boolean }) {
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [searchText, setSearchText] = useState('')
   const [year, setYear] = useState('')
@@ -192,12 +195,13 @@ function HistoryTab({ active }: { active: boolean }) {
 
   const handleDelete = (id: string) => {
     if (isDeletingRef.current) return
-    const confirmed = window.confirm('この送付履歴を削除しますか？一覧からは非表示になります。')
-    if (!confirmed) return
     isDeletingRef.current = true
-    setDeletingId(id)
     ;(async () => {
       try {
+        const confirmed = await confirm('この送付履歴を削除しますか？一覧からは非表示になります。')
+        if (!confirmed) return
+        if (cancelledRef.current) return
+        setDeletingId(id)
         await invoke('delete_postcard_send', { id })
         if (cancelledRef.current) return
         reload()
@@ -441,6 +445,7 @@ function HistoryTab({ active }: { active: boolean }) {
 
 function StatusTab({ active }: { active: boolean }) {
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const thisYear = currentLocalYear()
   const [searchText, setSearchText] = useState('')
   const [year, setYear] = useState(thisYear)
@@ -546,16 +551,17 @@ function StatusTab({ active }: { active: boolean }) {
     setSelectedIds((prev) => [...prev, id])
   }
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     if (selectedIds.length === 0) return
     const existing = readPrintJobDraftAddressIds()
     if (existing.length > 0) {
-      const confirmed = window.confirm(
+      const confirmed = await confirm(
         '進行中の印刷下書きがあります。選択した宛名で置き換えて印刷画面へ進みますか？',
       )
       if (!confirmed) return
     }
     replacePrintJobDraftAddressIds(selectedIds)
+    writePrintNengaSelectModeNormal()
     clearSelection()
     if (postcardType === 'nenga' || postcardType === 'mochu') {
       syncPrintPostcardType(postcardType)

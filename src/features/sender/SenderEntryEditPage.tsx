@@ -14,10 +14,12 @@ import {
   formatPostalCode,
 } from '../address/types'
 import { AddressEntrySelectDialog } from './AddressEntrySelectDialog'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 export function SenderEntryEditPage() {
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
+  const confirm = useConfirm()
   const [detail, setDetail] = useState<SenderEntryDetail | null>(null)
   const [initialValues, setInitialValues] = useState<SenderEntryFormValues | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -128,9 +130,9 @@ export function SenderEntryEditPage() {
     handleSuccess,
   )
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (isDirty) {
-      const confirmed = window.confirm(
+      const confirmed = await confirm(
         '編集中の内容を破棄して詳細画面に戻ります。よろしいですか？',
       )
       if (!confirmed) return
@@ -144,7 +146,7 @@ export function SenderEntryEditPage() {
 
   const handleArchive = async () => {
     if (!detail) return
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       'この差出人をアーカイブしますか？一覧からは非表示になりますが、データは保持されます。',
     )
     if (!confirmed) return
@@ -160,6 +162,8 @@ export function SenderEntryEditPage() {
 
   const handleUnlink = async (addressEntryId: string) => {
     if (!id) return
+    const confirmed = await confirm('この宛名との紐づけを解除しますか？')
+    if (!confirmed) return
     const nextIds = linkedAddresses
       .filter((a) => a.id !== addressEntryId)
       .map((a) => a.id)
@@ -190,7 +194,7 @@ export function SenderEntryEditPage() {
         addressEntryId,
       })
       if (existingSenderId && existingSenderId !== id) {
-        const confirmed = window.confirm(
+        const confirmed = await confirm(
           'この宛名はすでに別の差出人に紐づいています。置き換えますか？',
         )
         if (!confirmed) return false

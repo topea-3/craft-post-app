@@ -886,6 +886,29 @@ a.btn-icon {
   color: inherit;
 }
 
+.print-type-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.9rem;
+}
+
+.print-type-mode legend {
+  font-weight: 600;
+  color: #94a3b8;
+  font-size: 0.82rem;
+  margin-bottom: 0.25rem;
+}
+
+.print-type-mode label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 .print-type-footer {
   justify-content: flex-end;
   margin-top: 0.5rem;
@@ -1446,5 +1469,60 @@ a.btn-icon {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.confirm-dialog-panel {
+  width: min(28rem, 100%);
+}
+
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.help-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.help-license-heading {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.help-license-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.help-license-tab {
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.35);
+  color: inherit;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.help-license-tab-active {
+  background: rgba(99, 102, 241, 0.3);
+  font-weight: 600;
+}
+
+.help-license-body {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.35);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.55;
 }
 

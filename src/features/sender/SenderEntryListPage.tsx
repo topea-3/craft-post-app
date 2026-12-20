@@ -9,9 +9,11 @@ import { formatAddressSingleLine, formatPostalCode, formatUpdatedAt } from '../a
 import { SENDER_OPERATION_ERROR_MESSAGE } from './messages'
 import { formatSenderDisplayName } from './types'
 import { useSenderEntryList } from './useSenderEntryList'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 export function SenderEntryListPage() {
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const [page, setPage] = useState(1)
   const PAGE_SIZE = 20
 
@@ -21,11 +23,11 @@ export function SenderEntryListPage() {
   })
 
   const handleArchive = (id: string) => {
-    const confirmed = window.confirm(
-      'この差出人をアーカイブしますか？一覧からは非表示になりますが、データは保持されます。',
-    )
-    if (!confirmed) return
     ;(async () => {
+      const confirmed = await confirm(
+        'この差出人をアーカイブしますか？一覧からは非表示になりますが、データは保持されます。',
+      )
+      if (!confirmed) return
       try {
         await invoke('archive_sender_entry', { id })
         reload()
