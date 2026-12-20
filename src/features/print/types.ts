@@ -126,6 +126,88 @@ export const POSTCARD_TYPE_OPTIONS: { value: PostcardType; label: string }[] = [
 
 export const MAX_PRINT_SELECTION = 200
 
+export type UnsentNengaFromReceiptItemDto = {
+  id: string
+  primary_name: {
+    last: string
+    first: string
+    kana_last?: string | null
+    kana_first?: string | null
+  }
+  co_recipients: {
+    last: string
+    first: string
+    kana_last?: string | null
+    kana_first?: string | null
+  }[]
+  honorific: string
+  postal_code: string
+  address: {
+    prefecture: string
+    city: string
+    street: string
+    building?: string | null
+  }
+  nenga_send_target: boolean
+  previous_year_mochu: boolean
+  sender_label: string | null
+}
+
+export type UnsentNengaFromReceiptResultDto = {
+  year: number
+  items: UnsentNengaFromReceiptItemDto[]
+}
+
+export type UnsentNengaFromReceiptItem = {
+  id: string
+  primaryName: { last: string; first: string; kanaLast?: string; kanaFirst?: string }
+  coRecipients: { last: string; first: string; kanaLast?: string; kanaFirst?: string }[]
+  honorific: string
+  postalCode: string
+  address: {
+    postalCode: string
+    prefecture: string
+    city: string
+    street: string
+    building?: string
+  }
+  nengaSendTarget: boolean
+  previousYearMochu: boolean
+  senderLabel: string | null
+}
+
+export function fromUnsentNengaFromReceiptItemDto(
+  dto: UnsentNengaFromReceiptItemDto,
+): UnsentNengaFromReceiptItem {
+  return {
+    id: dto.id,
+    primaryName: {
+      last: dto.primary_name.last,
+      first: dto.primary_name.first,
+      kanaLast: dto.primary_name.kana_last ?? undefined,
+      kanaFirst: dto.primary_name.kana_first ?? undefined,
+    },
+    coRecipients: (dto.co_recipients ?? []).map((co) => ({
+      last: co.last,
+      first: co.first,
+      kanaLast: co.kana_last ?? undefined,
+      kanaFirst: co.kana_first ?? undefined,
+    })),
+    honorific: dto.honorific,
+    postalCode: dto.postal_code,
+    address: {
+      postalCode: dto.postal_code,
+      prefecture: dto.address.prefecture,
+      city: dto.address.city,
+      street: dto.address.street,
+      building: dto.address.building ?? undefined,
+    },
+    nengaSendTarget: dto.nenga_send_target,
+    previousYearMochu: dto.previous_year_mochu,
+    senderLabel: dto.sender_label,
+  }
+}
+
 export function createDefaultLayerVisibility(): LayerVisibility {
   const visibility = {} as LayerVisibility
   for (const id of ALL_PRINT_LAYER_IDS) {

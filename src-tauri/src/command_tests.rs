@@ -16,7 +16,8 @@ mod tests {
     delete_postcard_send_impl, filter_active_address_entry_ids_impl, get_postcard_receipt_impl,
     get_postcard_send_impl, list_mochu_receipt_address_entry_ids_impl,
     list_nenga_send_excluded_address_entry_ids_impl, list_nenga_target_review_impl,
-    disable_nenga_send_targets_impl,
+    disable_nenga_send_targets_impl, enable_nenga_send_targets_impl,
+    list_unsent_nenga_from_receipts_impl,
     list_print_layout_preferences_impl, list_postcard_send_years_impl,
     list_sender_linked_addresses_impl, resolve_print_job_items_impl,
     save_print_layout_preferences_impl, search_postcard_receipts_impl, search_postcard_sends_impl,
@@ -1794,6 +1795,169 @@ mod tests {
     .await
     .expect("test print skips before the flag check");
     assert!(test_print.skipped);
+  }
+
+  async fn insert_nenga_receipt(pool: &SqlitePool, address_id: Uuid, year: i32) {
+    let now = chrono::Utc::now().to_rfc3339();
+    sqlx::query(
+      r#"
+        INSERT INTO postcard_receipts (
+          id, address_entry_id, sender_display_name, received_at, category, memo,
+          deleted_at, created_at, updated_at, receipt_year
+        ) VALUES (?, ?, NULL, ?, 'nenga', NULL, NULL, ?, ?, ?)
+      "#,
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(address_id.to_string())
+    .bind(format!("{year}-01-03"))
+    .bind(&now)
+    .bind(&now)
+    .bind(year)
+    .execute(pool)
+    .await
+    .unwrap();
+  }
+
+  #[tokio::test]
+  async fn list_unsent_nenga_from_receipts_rejects_test_print_and_lists_in_season() {
+    let pool = setup_pool().await;
+    let err = list_unsent_nenga_from_receipts_impl(
+      &pool,
+      chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap(),
+    )
+    .await
+    .expect_err("test print");
+    assert_eq!(
+      err,
+      "出し忘れ分の作成は、年賀状の送付年が決まる期間だけ使えます。"
+    );
+
+    let address_id = Uuid::new_v4();
+    insert_address_entry(&pool, address_id, false).await;
+    insert_nenga_receipt(&pool, address_id, 2026).await;
+    create_sender_entry_impl(&pool, sample_sender_dto("出し忘れ差出人"))
+      .await
+      .expect("create sender");
+    let sender_id = fetch_sender_id_by_label(&pool, "出し忘れ差出人").await;
+    set_sender_for_address_entry_impl(&pool, address_id.to_string(), Some(sender_id))
+      .await
+      .expect("link sender");
+
+    let listed = list_unsent_nenga_from_receipts_impl(
+      &pool,
+      chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap(),
+    )
+    .await
+    .expect("in season");
+    assert_eq!(listed.year, 2026);
+    assert_eq!(listed.items.len(), 1);
+    assert_eq!(listed.items[0].id, address_id.to_string());
+    assert_eq!(listed.items[0].sender_label.as_deref(), Some("出し忘れ差出人"));
+  }
+
+  #[tokio::test]
+  async fn enable_nenga_send_targets_rejects_empty_and_skips_already_enabled() {
+    let pool = setup_pool().await;
+    let empty = enable_nenga_send_targets_impl(&pool, vec![])
+      .await
+      .expect_err("empty");
+    assert_eq!(empty, "対象に戻す宛名を選択してください。");
+
+    let too_many: Vec<String> = (0..2001).map(|_| Uuid::new_v4().to_string()).collect();
+    let overflow = enable_nenga_send_targets_impl(&pool, too_many)
+      .await
+      .expect_err("too many ids");
+    assert_eq!(overflow, "一度に更新できるのは 2000 件までです。");
+
+    let address_id = Uuid::new_v4();
+    insert_address_entry(&pool, address_id, false).await;
+    disable_nenga_send_targets_impl(&pool, vec![address_id.to_string()])
+      .await
+      .expect("disable");
+    let result = enable_nenga_send_targets_impl(
+      &pool,
+      vec![
+        address_id.to_string(),
+        address_id.to_string(),
+        "not-a-uuid".to_string(),
+        Uuid::new_v4().to_string(),
+      ],
+    )
+    .await
+    .expect("enable");
+    assert_eq!(result.updated_count, 1);
+    assert_eq!(result.skipped_count, 2);
+
+    let skipped = enable_nenga_send_targets_impl(&pool, vec![address_id.to_string()])
+      .await
+      .expect("already enabled");
+    assert_eq!(skipped.updated_count, 0);
+    assert_eq!(skipped.skipped_count, 1);
+  }
+
+  #[tokio::test]
+  async fn list_unsent_nenga_from_receipts_rejects_more_than_2000_creatable() {
+    let pool = setup_pool().await;
+    create_sender_entry_impl(&pool, sample_sender_dto("上限差出人"))
+      .await
+      .expect("create sender");
+    let sender_id = fetch_sender_id_by_label(&pool, "上限差出人").await;
+    let now = chrono::Utc::now().to_rfc3339();
+    let mut tx = pool.begin().await.unwrap();
+    for _ in 0..2001 {
+      let id = Uuid::new_v4();
+      sqlx::query(
+        r#"
+          INSERT INTO address_entries (
+            id, primary_last, primary_first, honorific, postal_code,
+            prefecture, city, street, created_at, updated_at
+          ) VALUES (?, '上限', '太郎', '様', '1234567', '東京都', '千代田区', '1-1', ?, ?)
+        "#,
+      )
+      .bind(id.to_string())
+      .bind(&now)
+      .bind(&now)
+      .execute(&mut *tx)
+      .await
+      .unwrap();
+      sqlx::query(
+        r#"
+          INSERT INTO postcard_receipts (
+            id, address_entry_id, received_at, category, created_at, updated_at, receipt_year
+          ) VALUES (?, ?, '2026-01-03', 'nenga', ?, ?, 2026)
+        "#,
+      )
+      .bind(Uuid::new_v4().to_string())
+      .bind(id.to_string())
+      .bind(&now)
+      .bind(&now)
+      .execute(&mut *tx)
+      .await
+      .unwrap();
+      sqlx::query(
+        "INSERT INTO sender_address_links (id, sender_entry_id, address_entry_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+      )
+      .bind(Uuid::new_v4().to_string())
+      .bind(&sender_id)
+      .bind(id.to_string())
+      .bind(&now)
+      .bind(&now)
+      .execute(&mut *tx)
+      .await
+      .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let err = list_unsent_nenga_from_receipts_impl(
+      &pool,
+      chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap(),
+    )
+    .await
+    .expect_err("too many creatable");
+    assert_eq!(
+      err,
+      "作成できる候補が 2000 件を超えています。条件を確認してください。"
+    );
   }
 }
 

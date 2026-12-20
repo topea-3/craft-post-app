@@ -45,3 +45,16 @@ export const PRINT_COMPLETE_MESSAGE =
   'PDF を保存しました。必要に応じて PDF ビューアから印刷してください。'
 export const PRINT_EXCLUDED_BANNER = (count: number) =>
   `${count} 件は差出人未紐づけ／archived のため印刷対象外です。`
+
+export const PRINT_UNSENT_NENGA_TEST_PRINT_MESSAGE =
+  '出し忘れ分の作成は、年賀状の送付年が決まる期間だけ使えます。'
+export const PRINT_UNSENT_NENGA_EMPTY_MESSAGE =
+  'この送付年で、出し忘れの候補はありません。'
+export const PRINT_UNSENT_NENGA_NONE_CREATABLE_MESSAGE =
+  '作成できる宛名はありません。対象外・喪中・差出人を確認してください。'
+export const PRINT_UNSENT_NENGA_LOAD_FAILED_MESSAGE =
+  '出し忘れ一覧の取得に失敗しました。時間をおいて再度お試しください。'
+export const PRINT_UNSENT_NENGA_TARGET_UPDATE_FAILED_MESSAGE =
+  '年賀状送付対象の更新に失敗しました。時間をおいて再度お試しください。'
+export const PRINT_UNSENT_NENGA_EXCLUDED_BANNER =
+  '差出人未紐づけ／archived、喪中、または年賀状送付対象外の行があります。'

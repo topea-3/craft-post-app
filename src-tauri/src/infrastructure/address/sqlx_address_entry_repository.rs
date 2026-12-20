@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::domain::address::address_entry::{AddressEntry, AddressEntryId};
 use crate::domain::address::address_entry_repository::{
   AddressEntryRepository, AddressRepositoryError, AddressSearchQuery, DbAddressEntryRow,
-  DbCoRecipientRow, Pagination, SortKey, SortOrder,
+  DbCoRecipientRow, Pagination, SortKey, SortOrder, UnsentNengaFromReceiptRow,
 };
 use crate::infrastructure::sql_like::escape_like_pattern;
 
@@ -513,6 +513,118 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
       ids.push(uuid);
     }
     Ok(ids)
+  }
+
+  async fn list_unsent_nenga_from_receipts(
+    &self,
+    nenga_year: i32,
+  ) -> Result<Vec<UnsentNengaFromReceiptRow>, AddressRepositoryError> {
+    let previous_year = nenga_year - 1;
+    let sql = "\
+      SELECT \
+        ae.id, ae.primary_last, ae.primary_first, ae.primary_kana_last, ae.primary_kana_first, \
+        ae.honorific, ae.postal_code, ae.prefecture, ae.city, ae.street, ae.building, ae.memo, \
+        ae.nenga_send_target, ae.archived_at, ae.created_at, ae.updated_at, \
+        CASE WHEN EXISTS ( \
+          SELECT 1 FROM postcard_receipts r \
+          WHERE r.address_entry_id = ae.id \
+            AND r.deleted_at IS NULL \
+            AND r.category = 'mochu' \
+            AND r.receipt_year = ? \
+        ) THEN 1 ELSE 0 END AS previous_year_mochu, \
+        ( \
+          SELECT se.label \
+          FROM sender_address_links sal \
+          JOIN sender_entries se ON se.id = sal.sender_entry_id \
+          WHERE sal.address_entry_id = ae.id \
+            AND se.archived_at IS NULL \
+          ORDER BY sal.updated_at DESC \
+          LIMIT 1 \
+        ) AS sender_label \
+      FROM address_entries ae \
+      WHERE ae.archived_at IS NULL \
+        AND EXISTS ( \
+          SELECT 1 FROM postcard_receipts r \
+          WHERE r.address_entry_id = ae.id \
+            AND r.deleted_at IS NULL \
+            AND r.category = 'nenga' \
+            AND r.receipt_year = ? \
+        ) \
+        AND NOT EXISTS ( \
+          SELECT 1 FROM postcard_sends s \
+          WHERE s.address_entry_id = ae.id \
+            AND s.deleted_at IS NULL \
+            AND s.postcard_type = 'nenga' \
+            AND s.send_year = ? \
+        ) \
+      ORDER BY \
+        COALESCE(ae.primary_kana_last, ae.primary_last) ASC, \
+        COALESCE(ae.primary_kana_first, ae.primary_first) ASC, \
+        ae.id ASC";
+    let rows = sqlx::query(sql)
+      .bind(previous_year)
+      .bind(nenga_year)
+      .bind(nenga_year)
+      .fetch_all(&self.pool)
+      .await?;
+    if rows.is_empty() {
+      return Ok(Vec::new());
+    }
+
+    let mut extras: HashMap<String, (bool, Option<String>)> = HashMap::with_capacity(rows.len());
+    for row in &rows {
+      let id: String = row.get("id");
+      let previous_year_mochu = row.get::<i64, _>("previous_year_mochu") != 0;
+      let sender_label: Option<String> = row.get("sender_label");
+      extras.insert(id, (previous_year_mochu, sender_label));
+    }
+
+    let entries = build_entries_with_co_recipients(rows, &self.pool).await?;
+    let mut result = Vec::with_capacity(entries.len());
+    for entry in entries {
+      let id = entry.id().as_uuid().to_string();
+      let (previous_year_mochu, sender_label) = extras.remove(&id).unwrap_or((false, None));
+      result.push(UnsentNengaFromReceiptRow {
+        entry,
+        previous_year_mochu,
+        sender_label,
+      });
+    }
+    Ok(result)
+  }
+
+  async fn enable_nenga_send_targets(
+    &self,
+    ids: &[String],
+    updated_at: &str,
+  ) -> Result<i64, AddressRepositoryError> {
+    if ids.is_empty() {
+      return Ok(0);
+    }
+
+    let mut tx = self.pool.begin().await?;
+    let mut updated: i64 = 0;
+    const IN_CHUNK_SIZE: usize = 100;
+    for chunk in ids.chunks(IN_CHUNK_SIZE) {
+      let placeholders = std::iter::repeat_n("?", chunk.len())
+        .collect::<Vec<_>>()
+        .join(",");
+      let sql = format!(
+        "UPDATE address_entries \
+         SET nenga_send_target = 1, updated_at = ? \
+         WHERE archived_at IS NULL \
+           AND nenga_send_target = 0 \
+           AND id IN ({placeholders})"
+      );
+      let mut q = sqlx::query(&sql).bind(updated_at);
+      for id in chunk {
+        q = q.bind(id);
+      }
+      let result = q.execute(&mut *tx).await?;
+      updated += i64::try_from(result.rows_affected()).unwrap_or(i64::MAX);
+    }
+    tx.commit().await?;
+    Ok(updated)
   }
 }
 

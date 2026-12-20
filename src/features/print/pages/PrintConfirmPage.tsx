@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { resolvePrintJobItems } from '../api'
 import { usePrintJobDraft } from '../hooks/usePrintJobDraft'
+import {
+  clearPrintNengaSelectMode,
+  printSelectPathForMode,
+} from '../hooks/usePrintNengaSelectMode'
 import { usePrintPostcardType } from '../hooks/usePrintPostcardType'
 import { useSendYearDecision } from '../hooks/useSendYearDecision'
 import { PrintTestPrintBanner } from '../components/PrintTestPrintBanner'
@@ -39,7 +43,7 @@ export function PrintConfirmPage() {
 
   useEffect(() => {
     if (selectedIds.length === 0) {
-      navigate('/print/select', { replace: true })
+      navigate(printSelectPathForMode(), { replace: true })
       return
     }
     if (state.items && state.items.length > 0) {
@@ -69,7 +73,7 @@ export function PrintConfirmPage() {
         if (invalid) {
           removeIds(invalid.entries.map((x) => x.address_entry_id))
           setError(PRINT_RESOLVE_INVALID_MESSAGE)
-          navigate('/print/select')
+          navigate(printSelectPathForMode())
           return
         }
         console.error('resolve on confirm failed:', e)
@@ -90,11 +94,12 @@ export function PrintConfirmPage() {
   ])
 
   const handleBack = () => {
-    navigate('/print/select')
+    navigate(printSelectPathForMode())
   }
 
   const handleCancel = () => {
     clearDraft()
+    clearPrintNengaSelectMode()
     navigate('/addresses')
   }
 

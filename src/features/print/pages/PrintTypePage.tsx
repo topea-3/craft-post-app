@@ -1,9 +1,16 @@
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { clearPrintJobDraft } from '../hooks/usePrintJobDraft'
+import {
+  clearPrintNengaSelectMode,
+  readPrintNengaSelectMode,
+  writePrintNengaSelectMode,
+  type PrintNengaSelectMode,
+} from '../hooks/usePrintNengaSelectMode'
 import { usePrintPostcardType } from '../hooks/usePrintPostcardType'
 import { useSendYearDecision } from '../hooks/useSendYearDecision'
 import { PrintTestPrintBanner } from '../components/PrintTestPrintBanner'
-import { PRINT_OPERATION_ERROR_MESSAGE } from '../messages'
+import { PRINT_OPERATION_ERROR_MESSAGE, PRINT_UNSENT_NENGA_TEST_PRINT_MESSAGE } from '../messages'
 import { POSTCARD_TYPE_OPTIONS, type PostcardType } from '../types'
 
 export function PrintTypePage() {
@@ -11,11 +18,49 @@ export function PrintTypePage() {
   const { postcardType, setPostcardType } = usePrintPostcardType()
   const { decision, isTestPrint, error: sendYearError } = useSendYearDecision(postcardType)
   const canProceed = decision != null && !sendYearError
+  const showCreateMethod = postcardType === 'nenga' && decision?.kind === 'year'
+  const [createMode, setCreateMode] = useState<PrintNengaSelectMode>(() => readPrintNengaSelectMode())
+
+  useEffect(() => {
+    if (decision == null) return
+    if (postcardType !== 'nenga' || decision.kind !== 'year') {
+      writePrintNengaSelectMode('normal')
+    }
+  }, [decision, postcardType])
 
   const handleCancel = () => {
     clearPrintJobDraft()
+    clearPrintNengaSelectMode()
     navigate('/addresses')
   }
+
+  const handleTypeChange = (next: PostcardType) => {
+    setPostcardType(next)
+    if (next !== 'nenga') {
+      setCreateMode('normal')
+      writePrintNengaSelectMode('normal')
+    }
+  }
+
+  const handleModeChange = (next: PrintNengaSelectMode) => {
+    setCreateMode(next)
+    clearPrintJobDraft()
+  }
+
+  const handleProceed = () => {
+    if (!canProceed) return
+    const unsent = showCreateMethod && createMode === 'unsent'
+    if (unsent) {
+      writePrintNengaSelectMode('unsent')
+      clearPrintJobDraft()
+      navigate('/print/unsent-nenga')
+      return
+    }
+    writePrintNengaSelectMode('normal')
+    navigate('/print/select')
+  }
+
+  const radioMode: PrintNengaSelectMode = showCreateMethod ? createMode : 'normal'
 
   return (
     <div className="print-page">
@@ -41,7 +86,7 @@ export function PrintTypePage() {
           <select
             id="print-postcard-type"
             value={postcardType}
-            onChange={(e) => setPostcardType(e.target.value as PostcardType)}
+            onChange={(e) => handleTypeChange(e.target.value as PostcardType)}
           >
             {POSTCARD_TYPE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -50,6 +95,34 @@ export function PrintTypePage() {
             ))}
           </select>
         </label>
+
+        {showCreateMethod ? (
+          <fieldset className="print-type-mode">
+            <legend>作成方法</legend>
+            <label>
+              <input
+                type="radio"
+                name="print-nenga-select-mode"
+                checked={radioMode === 'normal'}
+                onChange={() => handleModeChange('normal')}
+              />
+              通常の宛名選択
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="print-nenga-select-mode"
+                checked={radioMode === 'unsent'}
+                onChange={() => handleModeChange('unsent')}
+              />
+              出し忘れ分を作成
+            </label>
+          </fieldset>
+        ) : null}
+
+        {postcardType === 'nenga' && isTestPrint ? (
+          <p className="print-muted">{PRINT_UNSENT_NENGA_TEST_PRINT_MESSAGE}</p>
+        ) : null}
       </section>
 
       <div className="print-page-footer print-type-footer">
@@ -60,7 +133,7 @@ export function PrintTypePage() {
           <button
             type="button"
             className="btn btn-label btn-primary print-primary-button"
-            onClick={() => navigate('/print/select')}
+            onClick={handleProceed}
             disabled={!canProceed}
           >
             宛名選択画面へ →

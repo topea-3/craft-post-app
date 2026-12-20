@@ -9,6 +9,10 @@ import {
 } from '../api'
 import { usePrintJob } from '../hooks/usePrintJob'
 import { usePrintJobDraft } from '../hooks/usePrintJobDraft'
+import {
+  clearPrintNengaSelectMode,
+  printSelectPathForMode,
+} from '../hooks/usePrintNengaSelectMode'
 import { usePrintPostcardType } from '../hooks/usePrintPostcardType'
 import {
   PRINT_COMPLETE_MESSAGE,
@@ -103,7 +107,7 @@ export function PrintPreviewPage() {
   // Load items if navigated without state (e.g. refresh → back to select)
   useEffect(() => {
     if (selectedIds.length === 0) {
-      navigate('/print/select', { replace: true })
+      navigate(printSelectPathForMode(), { replace: true })
       return
     }
     if (state.items && state.items.length > 0) {
@@ -120,7 +124,7 @@ export function PrintPreviewPage() {
           setExcludedAlerts(result.excludedAlerts)
           setPageExcludedAlerts(result.excludedAlerts)
           setError(PRINT_NO_VALID_ITEMS_MESSAGE)
-          navigate('/print/select')
+          navigate(printSelectPathForMode())
           return
         }
         setItems(job.ensureItemVisibility(result.items))
@@ -132,7 +136,7 @@ export function PrintPreviewPage() {
         if (invalid) {
           removeIds(invalid.entries.map((x) => x.address_entry_id))
           setError(PRINT_RESOLVE_INVALID_MESSAGE)
-          navigate('/print/select')
+          navigate(printSelectPathForMode())
           return
         }
         console.error('resolve_print_job_items failed:', e)
@@ -170,6 +174,7 @@ export function PrintPreviewPage() {
     if (!confirmLeaveIfDirty()) return
     bypassBlockerRef.current = true
     clearDraft()
+    clearPrintNengaSelectMode()
     navigate('/addresses')
   }
 
@@ -235,6 +240,7 @@ export function PrintPreviewPage() {
           items: withVisibility,
         })
         skippedTestPrint = Boolean(batchResult.skipped)
+        clearPrintNengaSelectMode()
       } catch (sendErr) {
         console.error('create_postcard_sends_batch failed:', sendErr)
         if (isMochuSendBatchError(sendErr)) {
@@ -294,6 +300,7 @@ export function PrintPreviewPage() {
         postcardType: typeForRetry,
         items: pendingSnapshots,
       })
+      clearPrintNengaSelectMode()
       setPendingPrintJobId(null)
       setPendingSnapshots(null)
       pendingTypeRef.current = null
@@ -430,7 +437,7 @@ export function PrintPreviewPage() {
             onClick={() => {
               if (!confirmLeaveIfDirty()) return
               bypassBlockerRef.current = true
-              navigate('/print/select')
+              navigate(printSelectPathForMode())
             }}
             disabled={busy}
           >

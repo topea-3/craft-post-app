@@ -30,3 +30,7 @@ export function readPrintJobDraftAddressIds(): string[] {
 export function syncPrintPostcardType(postcardType: 'nenga' | 'mochu'): void {
   sessionStorage.setItem('printPostcardType', postcardType)
 }
+
+export function writePrintNengaSelectModeNormal(): void {
+  sessionStorage.setItem('printNengaSelectMode', 'normal')
+}
