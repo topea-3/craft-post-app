@@ -40,7 +40,7 @@ flowchart LR
 | 項目 | 内容 |
 |------|------|
 | OS | Windows のみ（初版） |
-| 形式 | Tauri NSIS インストーラ（`.exe`）。アプリ内更新用に同じ `.exe` の `.sig` と `latest.json` |
+| 形式 | Tauri NSIS インストーラ（`.exe`）。アプリ内更新用に同じ `.exe` の `.sig` と `latest.json`。インストーラ UI は `bundle.windows.nsis.languages` で日本語（`Japanese`） |
 | 配布 | GitHub Releases。アプリからの確認先は `releases/latest/download/latest.json` |
 | 同梱ライセンス | `src-tauri/licenses/`（MIT + OFL 等。NSIS `licenseFile` 含む） |
 
@@ -70,3 +70,4 @@ flowchart LR
 | 2026-09-12 | TOP-33。develop→main PR + マージ時 CI を正式運用として記録。 |
 | 2026-09-12 | bump を chore PR 経由に変更。ビルド後タグ・Version 一致確認・再実行耐性を追記。 |
 | 2026-11-01 | TOP-37。Release 成果物に `.exe.sig` と `latest.json` を追加する旨を記載。 |
+| 2026-12-20 | NSIS インストーラ UI を日本語にする旨を記載。 |
