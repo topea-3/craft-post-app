@@ -36,10 +36,11 @@
   - **対象年 / 種別 / 受取限定（チェック・受取年） / sent·unsent 切替** で専用選択だけクリア
   - 上限 200。**201 件目は追加不可**（黙って clamp しない）
 - 「選択して印刷」
-  - 常に **PRT001**（`/print/select`）へ
-  - **確認 OK 時だけ** `printJobDraft.addressEntryIds` を **置換**。既存 draft が空でないときは確認ダイアログ。**キャンセル時は draft 非変更・非遷移**
+  - **PRT000**（`/print/type`）へ
+  - **確認 OK 時だけ** `printJobDraft.addressEntryIds` を **置換**し、`printNengaSelectMode=normal` を書く。既存 draft が空でないときは確認ダイアログ。**キャンセル時は draft 非変更・非遷移**
   - 種別が年賀状/喪中のとき `sessionStorage.printPostcardType` も同期。「すべて」のときは変更しない
   - 引渡し時の 200 clamp はセーフティネットとして残してよい
+  - PRT000 で通常へ進むときは draft を残す。出し忘れへ進む、または作成方法を変えたときは draft を空にする
 - 「選択して一括登録」→ `SND006` へ **router state**（等）で ID・種別を渡す。**`printJobDraft` は使わない**。送付日は今日
 
 ---

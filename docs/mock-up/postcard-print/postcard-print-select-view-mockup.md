@@ -49,7 +49,8 @@
 | 状態「対象外」 | 種別が年賀状のとき（テスト印刷期間を含む）、`nengaSendTarget = false` → **チェック不可**。喪中印刷では適用しない。取得失敗時は選択追加と進行を止める。ラベル優先は 喪中 > 対象外 > 除外 |
 | 確認へ進む | 有効 1 件以上必須。`resolve_print_job_items` を呼び出し。**AddressEntry archived / not found が混入していればコマンド失敗**（PRT002 へ進まない） |
 | 除外アラート | 差出人除外・喪中に応じ表示。住所録編集（差出人リンク）への導線 1 行 |
-| キャンセル | `printJobDraft` を破棄して離脱 |
+| 入場 | `printNengaSelectMode` を `normal` に固定する |
+| キャンセル | `printJobDraft` と `printNengaSelectMode` を破棄して離脱 |
 
 ---
 

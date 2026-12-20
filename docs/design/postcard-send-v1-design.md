@@ -423,12 +423,13 @@ ALTER TABLE postcard_sends ADD COLUMN memo TEXT;
 - **対象年 / 種別 / 受取限定（チェック・受取年） / sent·unsent 切替** で専用選択だけクリア（印刷 draft は触らない）
 - 201 件目は **追加不可**（黙って clamp しない）
 
-**「選択して印刷」契約（PRT001 固定）**
+**「選択して印刷」契約（PRT000 経由）**
 
-1. 遷移先は常に **PRT001**（`/print/select`）。PRT002 直跳びはしない（入場時 `filter_active` prune を必ず通す）
-2. **確認 OK 時だけ** `printJobDraft.addressEntryIds` を **置換**。既存 draft が空でないときは確認ダイアログ。**キャンセル時は draft 非変更・非遷移**。確認前の作業選択では `printJobDraft` を更新しない
+1. 遷移先は **PRT000**（`/print/type`）。PRT002 直跳びはしない。通常で進んだ先の PRT001 で、入場時 `filter_active` prune を通す
+2. **確認 OK 時だけ** `printJobDraft.addressEntryIds` を **置換**し、`printNengaSelectMode=normal` を書く。既存 draft が空でないときは確認ダイアログ。**キャンセル時は draft 非変更・非遷移**。確認前の作業選択では `printJobDraft` を更新しない
 3. 選択 ID は最大 200 で clamp（超過分は切る。印刷設計と同じ）
 4. 種別フィルタが年賀状/喪中のとき、`sessionStorage.printPostcardType` も同期してから遷移。「すべて」のときは種別キーを変更しない
+5. PRT000 で通常の宛名選択へ進むときは draft を残す。出し忘れへ進む、または作成方法のラジオを変えたときは draft を空にする
 
 ### 5.5 主要ユースケース
 
@@ -539,3 +540,4 @@ sequenceDiagram
 | 2026-09-10 | PR #10 再レビュー反映: 年 option 母集合、snake_case json_extract、選択ページ跨ぎ、kana ソート |
 | 2026-09-10 | PR #10 承認レビュー Low 反映: 履歴年 option・受取年追従 A・印刷 category 文言・SND003 楽観ロック |
 | 2026-09-10 | PR #10 再レビュー: SND005 選択と printJobDraft 分離、対象年現在値 union、空状態区別 |
+| 2026-12-20 | TOP-49: SND005 の印刷手渡しは PRT000 へ。draft 置換に加え `printNengaSelectMode=normal` を書く |

@@ -40,7 +40,7 @@
 | 入場 | デフォルト `nenga`。`sessionStorage.printPostcardType` があれば復元。作成方法は `printNengaSelectMode` から復元する。喪中またはテスト印刷ならモードを `normal` に戻す |
 | 種別変更 | `printPostcardType` を更新。`resolve_send_year` で Info 表示を切替。喪中にしたらモードを `normal` に戻す |
 | 作成方法 | 年賀状かつ送付年が決まるときだけ出す。ラジオ変更時は `printJobDraft` を空にする |
-| 宛名選択画面へ | 通常は `/print/select`。出し忘れは `/print/unsent-nenga`。押下時に必ず `printJobDraft` を空にし、`printNengaSelectMode` をラジオの値で上書きする |
+| 宛名選択画面へ | 通常は `/print/select`。出し忘れは `/print/unsent-nenga`。押下時に `printNengaSelectMode` をラジオの値で上書きする。出し忘れのときだけ `printJobDraft` を空にする。通常、喪中、テスト印刷では draft を残す |
 | キャンセル | draft とモードを破棄して印刷フローを離脱する |
 
 ---
@@ -48,4 +48,5 @@
 ## 3. 遷移
 
 - アプリの印刷入口 → 本画面
+- SND005「選択して印刷」→ draft を置換し、`printNengaSelectMode=normal` を書いて本画面
 - 本画面 → PRT001（通常）または PRT001U（出し忘れ）
