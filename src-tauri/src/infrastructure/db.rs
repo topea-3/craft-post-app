@@ -118,8 +118,12 @@ pub async fn open_app_db_at(db_path: PathBuf) -> Result<AppDb, sqlx::Error> {
 pub async fn open_pool(path: &Path, create_if_missing: bool) -> Result<SqlitePool, sqlx::Error> {
   let options = SqliteConnectOptions::new()
     .filename(path)
-    .create_if_missing(create_if_missing);
-  let pool = SqlitePool::connect_with(options).await?;
+    .create_if_missing(create_if_missing)
+    .pragma("trusted_schema", "OFF");
+  let pool = SqlitePoolOptions::new()
+    .after_connect(|conn, _meta| Box::pin(async move { harden_connection(conn).await }))
+    .connect_with(options)
+    .await?;
   sqlx::migrate!().run(&pool).await?;
   Ok(pool)
 }
@@ -208,6 +212,7 @@ async fn recover_startup(db_path: &Path) -> Result<(), sqlx::Error> {
 
 #[cfg(test)]
 mod tests {
+  use super::*;
   use sqlx::Row;
 
   #[tokio::test]
@@ -225,5 +230,21 @@ mod tests {
       (major, minor) >= (3, 54),
       "bundled SQLite {version} is below 3.54"
     );
+  }
+
+  #[tokio::test]
+  async fn open_pool_disables_trusted_schema() {
+    let dir = std::env::temp_dir().join(format!("craft-post-pool-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("craft_post.db");
+    let pool = open_pool(&path, true).await.unwrap();
+    let trusted: i64 = sqlx::query("PRAGMA trusted_schema")
+      .fetch_one(&pool)
+      .await
+      .unwrap()
+      .get(0);
+    assert_eq!(trusted, 0);
+    pool.close().await;
+    let _ = fs::remove_dir_all(dir);
   }
 }
