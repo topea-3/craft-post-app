@@ -136,7 +136,7 @@ Windows ではインストール段階でアプリが終了する。`relaunch()`
 - `tauri_plugin_updater::Builder::new().build()`
 - `tauri_plugin_process::init()`
 
-依存は Tauri 2 系のまま、updater は CVE-2026-95625 の修正が入った版にする。`tauri` と `@tauri-apps/cli` は `~2.12.4`、`tauri-plugin-updater` と `@tauri-apps/plugin-updater` は `~2.14.1`。`rust-version` は 1.90。Tauri 本体のメジャーは上げない。
+依存は Tauri 2 系のまま、updater は CVE-2026-95625 の修正が入った版にする。`tauri` と `@tauri-apps/cli` は `~2.12.4`、`tauri-plugin-updater` と `@tauri-apps/plugin-updater` は `~2.14.1`。`rust-version` は 1.94。Tauri 本体のメジャーは上げない。
 
 `capabilities/default.json` に次を足す。
 
@@ -169,7 +169,7 @@ Windows ではインストール段階でアプリが終了する。`relaunch()`
 
 `bundle.targets` と CI の `--bundles nsis` は維持する。MSI は Release に載せない。
 
-`rust-version` は、採用する `tauri-plugin-updater` の MSRV 以上にする。ドキュメント上の下限は 1.90。1.88 のままにしない。
+`rust-version` は、採用する依存の MSRV 以上にする。`tauri-plugin-updater` の下限は 1.90、`sqlx` 0.9 の下限は 1.94。現行は 1.94。1.88 のままにしない。
 
 #### 鍵
 

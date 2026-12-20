@@ -7,4 +7,5 @@ pub mod print;
 pub mod sender;
 pub mod logging;
 pub mod sql_like;
+pub mod sql_query;
 

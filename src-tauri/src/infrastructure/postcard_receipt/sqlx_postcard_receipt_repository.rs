@@ -16,6 +16,7 @@ use crate::infrastructure::address::sqlx_address_entry_repository::{
   build_entries_with_co_recipients, ADDRESS_ENTRY_SELECT_LIST, SqlxAddressEntryRepository,
 };
 use crate::infrastructure::sql_like::escape_like_pattern;
+use crate::infrastructure::sql_query::{audited_query, push_in_binds};
 
 pub struct SqlxPostcardReceiptRepository {
   pool: SqlitePool,
@@ -73,41 +74,50 @@ fn address_line_sql(ae_alias: &str) -> String {
   )
 }
 
-fn build_search_where_clause(query: &PostcardReceiptSearchQuery) -> String {
-  let mut s = String::new();
+fn push_receipt_search_filters(
+  qb: &mut sqlx::QueryBuilder<sqlx::Sqlite>,
+  query: &PostcardReceiptSearchQuery,
+) {
   if !query.include_deleted {
-    s.push_str(" AND pr.deleted_at IS NULL");
+    qb.push(" AND pr.deleted_at IS NULL");
   }
-  if query.year.is_some() {
-    s.push_str(" AND pr.receipt_year = ?");
+  if let Some(year) = query.year {
+    qb.push(" AND pr.receipt_year = ");
+    qb.push_bind(year);
   }
-  if query.category.is_some() {
-    s.push_str(" AND pr.category = ?");
+  if let Some(category) = query.category {
+    qb.push(" AND pr.category = ");
+    qb.push_bind(category.as_str().to_string());
   }
-  if query.address_entry_id.is_some() {
-    s.push_str(" AND pr.address_entry_id = ?");
+  if let Some(address_entry_id) = query.address_entry_id {
+    qb.push(" AND pr.address_entry_id = ");
+    qb.push_bind(address_entry_id.to_string());
   }
-  if query.keyword.is_some() {
+  if let Some(keyword) = &query.keyword {
+    let pattern = escape_like_pattern(keyword);
     let display = address_display_name_sql("ae");
     let address_line = address_line_sql("ae");
-    s.push_str(&format!(
-      " AND (
-          IFNULL(pr.sender_display_name, '') LIKE ? ESCAPE '\\' OR
-          IFNULL(pr.memo, '') LIKE ? ESCAPE '\\' OR
-          {display} LIKE ? ESCAPE '\\' OR
-          {address_line} LIKE ? ESCAPE '\\'
-        )"
-    ));
+    qb.push(" AND ( IFNULL(pr.sender_display_name, '') LIKE ");
+    qb.push_bind(pattern.clone());
+    qb.push(" ESCAPE '\\' OR IFNULL(pr.memo, '') LIKE ");
+    qb.push_bind(pattern.clone());
+    qb.push(" ESCAPE '\\' OR ");
+    qb.push(display);
+    qb.push(" LIKE ");
+    qb.push_bind(pattern.clone());
+    qb.push(" ESCAPE '\\' OR ");
+    qb.push(address_line);
+    qb.push(" LIKE ");
+    qb.push_bind(pattern);
+    qb.push(" ESCAPE '\\' )");
   }
-  s
 }
 
-fn build_search_order_clause(sort_order: &SortOrder) -> String {
-  let order = match sort_order {
+fn receipt_search_order(sort_order: &SortOrder) -> &'static str {
+  match sort_order {
     SortOrder::Asc => "pr.received_at ASC, pr.id ASC",
     SortOrder::Desc => "pr.received_at DESC, pr.id ASC",
-  };
-  format!(" ORDER BY {}", order)
+  }
 }
 
 fn map_search_row(row: &sqlx::sqlite::SqliteRow) -> DbPostcardReceiptSearchRow {
@@ -183,20 +193,11 @@ async fn load_address_contexts_batch(
   let mut map = HashMap::new();
   const CHUNK: usize = 100;
   for chunk in unique.chunks(CHUNK) {
-    let placeholders = chunk
-      .iter()
-      .enumerate()
-      .map(|(i, _)| format!("?{}", i + 1))
-      .collect::<Vec<_>>()
-      .join(",");
-    let sql = format!(
-      "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE id IN ({placeholders})"
-    );
-    let mut q = sqlx::query(&sql);
-    for id in chunk {
-      q = q.bind(id);
-    }
-    let rows = q.fetch_all(pool).await?;
+    let mut qb = sqlx::QueryBuilder::new(format!(
+      "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE id IN "
+    ));
+    push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+    let rows = qb.build().fetch_all(pool).await?;
     let entries = build_entries_with_co_recipients(rows, pool)
       .await
       .map_err(map_address_repo_error)?;
@@ -274,7 +275,7 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
       pred = address_link_predicate_sql_for_create()
     );
 
-    let result = sqlx::query(&sql)
+    let result = audited_query(sql)
       .bind(&id)
       .bind(&address_entry_id)
       .bind(sender_display_name)
@@ -331,7 +332,7 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
       pred = address_link_predicate_sql_for_update()
     );
 
-    let result = sqlx::query(&sql)
+    let result = audited_query(sql)
       .bind(&address_entry_id)
       .bind(sender_display_name)
       .bind(received_at)
@@ -409,57 +410,32 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
     &self,
     query: PostcardReceiptSearchQuery,
   ) -> Result<(Vec<PostcardReceiptWithContext>, i64), PostcardReceiptRepositoryError> {
-    let where_extra = build_search_where_clause(&query);
-    let order_clause = build_search_order_clause(&query.sort_order);
-
-    let count_sql = format!(
-      r#"
-        SELECT COUNT(*) AS cnt
-        FROM postcard_receipts pr
-        LEFT JOIN address_entries ae ON pr.address_entry_id = ae.id
-        WHERE 1=1
-        {where_extra}
-      "#,
-      where_extra = where_extra
+    let mut count_qb = sqlx::QueryBuilder::new(
+      "SELECT COUNT(*) AS cnt FROM postcard_receipts pr \
+       LEFT JOIN address_entries ae ON pr.address_entry_id = ae.id \
+       WHERE 1=1",
     );
+    push_receipt_search_filters(&mut count_qb, &query);
 
-    let mut count_q = sqlx::query(&count_sql);
-    count_q = bind_search_params(count_q, &query);
-
-    let list_sql = format!(
-      r#"
-        SELECT
-          pr.id,
-          pr.address_entry_id,
-          pr.sender_display_name,
-          pr.received_at,
-          pr.receipt_year,
-          pr.category,
-          pr.memo,
-          pr.deleted_at,
-          pr.created_at,
-          pr.updated_at
-        FROM postcard_receipts pr
-        LEFT JOIN address_entries ae ON pr.address_entry_id = ae.id
-        WHERE 1=1
-        {where_extra}
-        {order_clause}
-        LIMIT ? OFFSET ?
-      "#,
-      where_extra = where_extra,
-      order_clause = order_clause
+    let mut list_qb = sqlx::QueryBuilder::new(
+      "SELECT pr.id, pr.address_entry_id, pr.sender_display_name, pr.received_at, \
+              pr.receipt_year, pr.category, pr.memo, pr.deleted_at, pr.created_at, pr.updated_at \
+       FROM postcard_receipts pr \
+       LEFT JOIN address_entries ae ON pr.address_entry_id = ae.id \
+       WHERE 1=1",
     );
-
-    let mut list_q = sqlx::query(&list_sql);
-    list_q = bind_search_params(list_q, &query);
-    list_q = list_q
-      .bind(query.pagination.limit)
-      .bind(query.pagination.offset);
+    push_receipt_search_filters(&mut list_qb, &query);
+    list_qb.push(" ORDER BY ");
+    list_qb.push(receipt_search_order(&query.sort_order));
+    list_qb.push(" LIMIT ");
+    list_qb.push_bind(query.pagination.limit);
+    list_qb.push(" OFFSET ");
+    list_qb.push_bind(query.pagination.offset);
 
     // COUNT と一覧を同一スナップショットで取得し、並行削除/追加による total/items 不整合を防ぐ
     let mut tx = self.pool.begin().await?;
-    let total: i64 = count_q.fetch_one(&mut *tx).await?.get("cnt");
-    let rows = list_q.fetch_all(&mut *tx).await?;
+    let total: i64 = count_qb.build().fetch_one(&mut *tx).await?.get("cnt");
+    let rows = list_qb.build().fetch_all(&mut *tx).await?;
     tx.commit().await?;
     let mut receipts = Vec::with_capacity(rows.len());
     for row in rows {
@@ -585,7 +561,7 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
       let created_at = receipt.created_at().to_rfc3339();
       let updated_at = receipt.updated_at().to_rfc3339();
 
-      let result = sqlx::query(&sql)
+      let result = audited_query(sql.clone())
         .bind(&id)
         .bind(&address_entry_id)
         .bind(sender_display_name)
@@ -612,28 +588,4 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
     tx.commit().await?;
     Ok(())
   }
-}
-
-fn bind_search_params<'q>(
-  mut q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
-  query: &PostcardReceiptSearchQuery,
-) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
-  if let Some(year) = query.year {
-    q = q.bind(year);
-  }
-  if let Some(category) = query.category {
-    q = q.bind(category.as_str().to_string());
-  }
-  if let Some(address_entry_id) = query.address_entry_id {
-    q = q.bind(address_entry_id.to_string());
-  }
-  if let Some(keyword) = &query.keyword {
-    let pattern = escape_like_pattern(keyword);
-    q = q
-      .bind(pattern.clone()) // sender_display_name
-      .bind(pattern.clone()) // memo
-      .bind(pattern.clone()) // display name
-      .bind(pattern); // address line
-  }
-  q
 }
