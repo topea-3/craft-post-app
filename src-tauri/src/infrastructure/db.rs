@@ -205,3 +205,25 @@ async fn recover_startup(db_path: &Path) -> Result<(), sqlx::Error> {
   }
   Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+  use sqlx::Row;
+
+  #[tokio::test]
+  async fn bundled_sqlite_is_at_least_3_54() {
+    let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    let version: String = sqlx::query("SELECT sqlite_version() AS v")
+      .fetch_one(&pool)
+      .await
+      .unwrap()
+      .get("v");
+    let mut parts = version.split('.');
+    let major: u32 = parts.next().unwrap().parse().unwrap();
+    let minor: u32 = parts.next().unwrap().parse().unwrap();
+    assert!(
+      (major, minor) >= (3, 54),
+      "bundled SQLite {version} is below 3.54"
+    );
+  }
+}

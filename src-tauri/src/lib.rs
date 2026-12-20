@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
 use crate::infrastructure::logging::{ApiLogDebugSettingsDto, ApiLogger};
+use crate::infrastructure::sql_query::push_in_binds;
 
 use crate::domain::address::address::Address;
 use crate::domain::address::address_entry::{AddressEntry, AddressEntryId};
@@ -1383,21 +1384,12 @@ async fn validate_active_address_entries(
   let mut found = 0i64;
 
   for chunk in unique.chunks(IN_CHUNK_SIZE) {
-    let placeholders = chunk
-      .iter()
-      .enumerate()
-      .map(|(i, _)| format!("?{}", i + 1))
-      .collect::<Vec<_>>()
-      .join(",");
-    let sql = format!(
-      "SELECT COUNT(*) AS cnt FROM address_entries WHERE archived_at IS NULL AND id IN ({})",
-      placeholders
+    let mut qb = sqlx::QueryBuilder::new(
+      "SELECT COUNT(*) AS cnt FROM address_entries WHERE archived_at IS NULL AND id IN ",
     );
-    let mut q = sqlx::query(&sql);
-    for id in chunk {
-      q = q.bind(id);
-    }
-    let cnt: i64 = q
+    push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+    let cnt: i64 = qb
+      .build()
       .fetch_one(pool)
       .await
       .map_err(|e| {
@@ -2313,20 +2305,11 @@ async fn filter_active_address_entry_ids_impl(
     return Ok(vec![]);
   }
 
-  let placeholders = uuid_strings
-    .iter()
-    .enumerate()
-    .map(|(i, _)| format!("?{}", i + 1))
-    .collect::<Vec<_>>()
-    .join(", ");
-  let sql = format!(
-    "SELECT id FROM address_entries WHERE archived_at IS NULL AND id IN ({placeholders})"
+  let mut qb = sqlx::QueryBuilder::new(
+    "SELECT id FROM address_entries WHERE archived_at IS NULL AND id IN ",
   );
-  let mut query = sqlx::query(&sql);
-  for id in &uuid_strings {
-    query = query.bind(id);
-  }
-  let rows = query.fetch_all(pool).await.map_err(|e| {
+  push_in_binds(&mut qb, uuid_strings.iter().map(String::as_str));
+  let rows = qb.build().fetch_all(pool).await.map_err(|e| {
     log::error!("filter_active_address_entry_ids failed: {:?}", e);
     String::from(AppError::Repository("PRINT_FILTER_ACTIVE_FAILED".to_string()))
   })?;
@@ -2379,20 +2362,11 @@ async fn resolve_print_job_items_impl(
   if !ordered_valid.is_empty() {
     const IN_CHUNK_SIZE: usize = 100;
     for chunk in ordered_valid.chunks(IN_CHUNK_SIZE) {
-      let placeholders = chunk
-        .iter()
-        .enumerate()
-        .map(|(i, _)| format!("?{}", i + 1))
-        .collect::<Vec<_>>()
-        .join(",");
-      let sql = format!(
-        "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE id IN ({placeholders})"
-      );
-      let mut q = sqlx::query(&sql);
-      for id in chunk {
-        q = q.bind(id);
-      }
-      let rows = q.fetch_all(pool).await.map_err(|e| {
+      let mut qb = sqlx::QueryBuilder::new(format!(
+        "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE id IN "
+      ));
+      push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+      let rows = qb.build().fetch_all(pool).await.map_err(|e| {
         log::error!("resolve_print_job_items address lookup failed: {:?}", e);
         String::from(AppError::Repository("PRINT_RESOLVE_FAILED".to_string()))
       })?;
@@ -2428,25 +2402,12 @@ async fn resolve_print_job_items_impl(
     let addr_ids: Vec<String> = resolved_entries.iter().map(|(id, _)| id.clone()).collect();
     const IN_CHUNK_SIZE: usize = 100;
     for chunk in addr_ids.chunks(IN_CHUNK_SIZE) {
-      let placeholders = chunk
-        .iter()
-        .enumerate()
-        .map(|(i, _)| format!("?{}", i + 1))
-        .collect::<Vec<_>>()
-        .join(",");
-      let sql = format!(
-        r#"
-          SELECT address_entry_id, sender_entry_id, updated_at
-          FROM sender_address_links
-          WHERE address_entry_id IN ({placeholders})
-          ORDER BY updated_at DESC
-        "#
+      let mut qb = sqlx::QueryBuilder::new(
+        "SELECT address_entry_id, sender_entry_id, updated_at FROM sender_address_links WHERE address_entry_id IN ",
       );
-      let mut q = sqlx::query(&sql);
-      for id in chunk {
-        q = q.bind(id);
-      }
-      let rows = q.fetch_all(pool).await.map_err(|e| {
+      push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+      qb.push(" ORDER BY updated_at DESC");
+      let rows = qb.build().fetch_all(pool).await.map_err(|e| {
         log::error!("resolve_print_job_items sender link lookup failed: {:?}", e);
         String::from(AppError::Repository("PRINT_RESOLVE_FAILED".to_string()))
       })?;

@@ -16,6 +16,7 @@ use crate::infrastructure::address::sqlx_address_entry_repository::{
   build_entries_with_co_recipients, ADDRESS_ENTRY_SELECT_LIST, SqlxAddressEntryRepository,
 };
 use crate::infrastructure::sql_like::escape_like_pattern;
+use crate::infrastructure::sql_query::{audited_query, push_in_binds};
 
 pub struct SqlxPostcardReceiptRepository {
   pool: SqlitePool,
@@ -183,20 +184,11 @@ async fn load_address_contexts_batch(
   let mut map = HashMap::new();
   const CHUNK: usize = 100;
   for chunk in unique.chunks(CHUNK) {
-    let placeholders = chunk
-      .iter()
-      .enumerate()
-      .map(|(i, _)| format!("?{}", i + 1))
-      .collect::<Vec<_>>()
-      .join(",");
-    let sql = format!(
-      "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE id IN ({placeholders})"
-    );
-    let mut q = sqlx::query(&sql);
-    for id in chunk {
-      q = q.bind(id);
-    }
-    let rows = q.fetch_all(pool).await?;
+    let mut qb = sqlx::QueryBuilder::new(format!(
+      "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE id IN "
+    ));
+    push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+    let rows = qb.build().fetch_all(pool).await?;
     let entries = build_entries_with_co_recipients(rows, pool)
       .await
       .map_err(map_address_repo_error)?;
@@ -274,7 +266,7 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
       pred = address_link_predicate_sql_for_create()
     );
 
-    let result = sqlx::query(&sql)
+    let result = audited_query(sql)
       .bind(&id)
       .bind(&address_entry_id)
       .bind(sender_display_name)
@@ -331,7 +323,7 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
       pred = address_link_predicate_sql_for_update()
     );
 
-    let result = sqlx::query(&sql)
+    let result = audited_query(sql)
       .bind(&address_entry_id)
       .bind(sender_display_name)
       .bind(received_at)
@@ -423,7 +415,7 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
       where_extra = where_extra
     );
 
-    let mut count_q = sqlx::query(&count_sql);
+    let mut count_q = audited_query(count_sql);
     count_q = bind_search_params(count_q, &query);
 
     let list_sql = format!(
@@ -450,7 +442,7 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
       order_clause = order_clause
     );
 
-    let mut list_q = sqlx::query(&list_sql);
+    let mut list_q = audited_query(list_sql);
     list_q = bind_search_params(list_q, &query);
     list_q = list_q
       .bind(query.pagination.limit)
@@ -585,7 +577,7 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
       let created_at = receipt.created_at().to_rfc3339();
       let updated_at = receipt.updated_at().to_rfc3339();
 
-      let result = sqlx::query(&sql)
+      let result = audited_query(sql.clone())
         .bind(&id)
         .bind(&address_entry_id)
         .bind(sender_display_name)
@@ -615,9 +607,9 @@ impl PostcardReceiptRepository for SqlxPostcardReceiptRepository {
 }
 
 fn bind_search_params<'q>(
-  mut q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+  mut q: crate::infrastructure::sql_query::SqliteQuery<'q>,
   query: &PostcardReceiptSearchQuery,
-) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
+) -> crate::infrastructure::sql_query::SqliteQuery<'q> {
   if let Some(year) = query.year {
     q = q.bind(year);
   }
