@@ -37,6 +37,8 @@ MIT は著作権表示と許諾文をすべてのコピーに含めることが�
 - `bundle.licenseFile`: `licenses/LICENSE`（NSIS ライセンス画面）
 - `bundle.resources`: MIT / OFL / THIRD_PARTY_NOTICES
 
+起動後は、サイドバーの「ヘルプ」（`/help`）から、同梱している本体 MIT、第三者通知、Noto Serif JP の OFL 全文を確認できる。
+
 参考 URL: https://scripts.sil.org/OFL （全文の正本は `OFL.txt` / `licenses/noto-serif-jp-OFL.txt`）
 
 ## 注意
@@ -53,3 +55,4 @@ MIT は著作権表示と許諾文をすべてのコピーに含めることが�
 | 2026-09-12 | OFL フォントの著作権表示・ライセンス全文同梱を必須として追記・実装。 |
 | 2026-09-12 | 本体 MIT を `bundle.licenseFile` / `src-tauri/licenses/` に同梱。 |
 | 2026-09-12 | 著作権表記を Toshiya Takizawa に統一。CI で LICENSE/OFL コピーの byte 一致を検証。 |
+| 2026-12-20 | 起動後のヘルプ画面から同梱ライセンスを確認できるようにする（TOP-42）。 |

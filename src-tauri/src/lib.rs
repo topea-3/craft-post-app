@@ -8,7 +8,8 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use sqlx::{Row, SqlitePool};
 use crate::infrastructure::db::AppDb;
-use tauri::{Manager, State};
+use tauri::path::BaseDirectory;
+use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
 use crate::infrastructure::logging::{ApiLogDebugSettingsDto, ApiLogger};
@@ -226,6 +227,7 @@ pub fn run() {
       crate::infrastructure::backup::commands::create_backup,
       crate::infrastructure::backup::commands::inspect_backup,
       crate::infrastructure::backup::commands::restore_backup,
+      get_bundled_licenses,
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
@@ -234,6 +236,20 @@ pub fn run() {
 #[tauri::command]
 fn get_api_log_debug_settings(logger: State<'_, Arc<ApiLogger>>) -> ApiLogDebugSettingsDto {
   logger.get_settings()
+}
+
+#[tauri::command]
+fn get_bundled_licenses(
+  app: AppHandle,
+) -> Result<crate::infrastructure::licenses::BundledLicensesDto, String> {
+  let resource_dir = app
+    .path()
+    .resolve("licenses", BaseDirectory::Resource)
+    .ok();
+  crate::infrastructure::licenses::get_bundled_licenses_impl(
+    resource_dir.as_deref(),
+    &crate::infrastructure::licenses::fallback_license_dir(),
+  )
 }
 
 #[tauri::command]
