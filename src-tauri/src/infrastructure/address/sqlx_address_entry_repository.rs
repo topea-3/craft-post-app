@@ -10,6 +10,7 @@ use crate::domain::address::address_entry_repository::{
   DbCoRecipientRow, Pagination, SortKey, SortOrder, UnsentNengaFromReceiptRow,
 };
 use crate::infrastructure::sql_like::escape_like_pattern;
+use crate::infrastructure::sql_query::{audited_query, push_in_binds};
 
 pub(crate) const ADDRESS_ENTRY_SELECT_LIST: &str = "\
 id, primary_last, primary_first, primary_kana_last, primary_kana_first, \
@@ -37,28 +38,8 @@ pub(crate) fn db_address_entry_row_from(row: &sqlx::sqlite::SqliteRow) -> DbAddr
   }
 }
 
-fn build_search_where_clause(query: &AddressSearchQuery) -> String {
-  let mut s = String::new();
-  if !query.include_archived {
-    s.push_str(" AND archived_at IS NULL");
-  }
-  if query.keyword.is_some() {
-    s.push_str(
-      " AND (
-          primary_last      LIKE ? ESCAPE '\\' OR
-          primary_first     LIKE ? ESCAPE '\\' OR
-          primary_kana_last LIKE ? ESCAPE '\\' OR
-          primary_kana_first LIKE ? ESCAPE '\\' OR
-          prefecture || city || street || IFNULL(building, '') LIKE ? ESCAPE '\\' OR
-          IFNULL(memo, '') LIKE ? ESCAPE '\\'
-        )",
-    );
-  }
-  s
-}
-
-fn build_search_order_clause(sort_key: SortKey, sort_order: SortOrder) -> String {
-  let order = match (sort_key, sort_order) {
+fn build_search_order_clause(sort_key: SortKey, sort_order: SortOrder) -> &'static str {
+  match (sort_key, sort_order) {
     (SortKey::NameKana, SortOrder::Asc) => {
       "COALESCE(primary_kana_last, primary_last) ASC, COALESCE(primary_kana_first, primary_first) ASC, id ASC"
     }
@@ -67,8 +48,32 @@ fn build_search_order_clause(sort_key: SortKey, sort_order: SortOrder) -> String
     }
     (SortKey::UpdatedAt, SortOrder::Asc) => "updated_at ASC, id ASC",
     (SortKey::UpdatedAt, SortOrder::Desc) => "updated_at DESC, id ASC",
-  };
-  format!(" ORDER BY {}", order)
+  }
+}
+
+fn push_address_search_filters(qb: &mut sqlx::QueryBuilder<sqlx::Sqlite>, query: &AddressSearchQuery) {
+  if !query.include_archived {
+    qb.push(" AND archived_at IS NULL");
+  }
+  if let Some(keyword) = query.keyword.as_ref() {
+    let kw = escape_like_pattern(keyword);
+    qb.push(
+      " AND (
+          primary_last      LIKE ",
+    );
+    qb.push_bind(kw.clone());
+    qb.push(" ESCAPE '\\' OR primary_first     LIKE ");
+    qb.push_bind(kw.clone());
+    qb.push(" ESCAPE '\\' OR primary_kana_last LIKE ");
+    qb.push_bind(kw.clone());
+    qb.push(" ESCAPE '\\' OR primary_kana_first LIKE ");
+    qb.push_bind(kw.clone());
+    qb.push(" ESCAPE '\\' OR prefecture || city || street || IFNULL(building, '') LIKE ");
+    qb.push_bind(kw.clone());
+    qb.push(" ESCAPE '\\' OR IFNULL(memo, '') LIKE ");
+    qb.push_bind(kw);
+    qb.push(" ESCAPE '\\')");
+  }
 }
 
 pub struct SqlxAddressEntryRepository {
@@ -276,7 +281,7 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
   ) -> Result<Option<AddressEntry>, AddressRepositoryError> {
     let id_str = id.as_uuid().to_string();
 
-    let row = sqlx::query(&format!(
+    let row = audited_query(format!(
       "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE id = ?"
     ))
     .bind(&id_str)
@@ -333,7 +338,7 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
     &self,
     pagination: Pagination,
   ) -> Result<Vec<AddressEntry>, AddressRepositoryError> {
-    let rows = sqlx::query(&format!(
+    let rows = audited_query(format!(
       "SELECT {ADDRESS_ENTRY_SELECT_LIST} \
        FROM address_entries \
        WHERE archived_at IS NULL \
@@ -355,45 +360,32 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
     &self,
     query: AddressSearchQuery,
   ) -> Result<(Vec<AddressEntry>, i64), AddressRepositoryError> {
-    let where_clause = build_search_where_clause(&query);
     let order_clause = build_search_order_clause(query.sort_key.clone(), query.sort_order.clone());
 
     // 総件数取得（同じ WHERE で COUNT）
-    let count_sql = format!("SELECT COUNT(*) AS cnt FROM address_entries WHERE 1 = 1 {}", where_clause);
-    let mut count_q = sqlx::query(&count_sql);
-    if let Some(keyword) = query.keyword.as_ref() {
-      let kw = escape_like_pattern(keyword);
-      for _ in 0..6 {
-        count_q = count_q.bind(kw.clone());
-      }
-    }
-    let total: i64 = count_q
+    let mut count_qb =
+      sqlx::QueryBuilder::new("SELECT COUNT(*) AS cnt FROM address_entries WHERE 1 = 1");
+    push_address_search_filters(&mut count_qb, &query);
+    let total: i64 = count_qb
+      .build()
       .fetch_one(&self.pool)
       .await?
       .get("cnt");
 
-    let mut sql = format!(
-      "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE 1 = 1 {where_clause} {order_clause}"
-    );
-
-    if query.pagination.is_some() {
-      sql.push_str(" LIMIT ? OFFSET ?");
-    }
-
-    let mut q = sqlx::query(&sql);
-
-    if let Some(keyword) = query.keyword.as_ref() {
-      let kw = escape_like_pattern(keyword);
-      for _ in 0..6 {
-        q = q.bind(kw.clone());
-      }
-    }
-
+    let mut list_qb = sqlx::QueryBuilder::new(format!(
+      "SELECT {ADDRESS_ENTRY_SELECT_LIST} FROM address_entries WHERE 1 = 1"
+    ));
+    push_address_search_filters(&mut list_qb, &query);
+    list_qb.push(" ORDER BY ");
+    list_qb.push(order_clause);
     if let Some(p) = query.pagination {
-      q = q.bind(p.limit).bind(p.offset);
+      list_qb.push(" LIMIT ");
+      list_qb.push_bind(p.limit);
+      list_qb.push(" OFFSET ");
+      list_qb.push_bind(p.offset);
     }
 
-    let rows = q.fetch_all(&self.pool).await?;
+    let rows = list_qb.build().fetch_all(&self.pool).await?;
     let entries = build_entries_with_co_recipients(rows, &self.pool).await?;
     Ok((entries, total))
   }
@@ -452,7 +444,7 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
          id ASC \
        LIMIT ?"
     );
-    let rows = sqlx::query(&sql)
+    let rows = audited_query(sql)
       .bind(mochu_year)
       .bind(nenga_year)
       .bind(limit)
@@ -474,21 +466,18 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
     let mut updated: i64 = 0;
     const IN_CHUNK_SIZE: usize = 100;
     for chunk in ids.chunks(IN_CHUNK_SIZE) {
-      let placeholders = std::iter::repeat_n("?", chunk.len())
-        .collect::<Vec<_>>()
-        .join(",");
-      let sql = format!(
+      let mut qb = sqlx::QueryBuilder::new(
         "UPDATE address_entries \
-         SET nenga_send_target = 0, updated_at = ? \
-         WHERE archived_at IS NULL \
-           AND nenga_send_target = 1 \
-           AND id IN ({placeholders})"
+         SET nenga_send_target = 0, updated_at = ",
       );
-      let mut q = sqlx::query(&sql).bind(updated_at);
-      for id in chunk {
-        q = q.bind(id);
-      }
-      let result = q.execute(&mut *tx).await?;
+      qb.push_bind(updated_at);
+      qb.push(
+        " WHERE archived_at IS NULL \
+           AND nenga_send_target = 1 \
+           AND id IN ",
+      );
+      push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+      let result = qb.build().execute(&mut *tx).await?;
       updated += i64::try_from(result.rows_affected()).unwrap_or(i64::MAX);
     }
     tx.commit().await?;
@@ -606,21 +595,18 @@ impl AddressEntryRepository for SqlxAddressEntryRepository {
     let mut updated: i64 = 0;
     const IN_CHUNK_SIZE: usize = 100;
     for chunk in ids.chunks(IN_CHUNK_SIZE) {
-      let placeholders = std::iter::repeat_n("?", chunk.len())
-        .collect::<Vec<_>>()
-        .join(",");
-      let sql = format!(
+      let mut qb = sqlx::QueryBuilder::new(
         "UPDATE address_entries \
-         SET nenga_send_target = 1, updated_at = ? \
-         WHERE archived_at IS NULL \
-           AND nenga_send_target = 0 \
-           AND id IN ({placeholders})"
+         SET nenga_send_target = 1, updated_at = ",
       );
-      let mut q = sqlx::query(&sql).bind(updated_at);
-      for id in chunk {
-        q = q.bind(id);
-      }
-      let result = q.execute(&mut *tx).await?;
+      qb.push_bind(updated_at);
+      qb.push(
+        " WHERE archived_at IS NULL \
+           AND nenga_send_target = 0 \
+           AND id IN ",
+      );
+      push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+      let result = qb.build().execute(&mut *tx).await?;
       updated += i64::try_from(result.rows_affected()).unwrap_or(i64::MAX);
     }
     tx.commit().await?;
@@ -649,38 +635,13 @@ pub(crate) async fn build_entries_with_co_recipients(
   let mut grouped: HashMap<String, Vec<DbCoRecipientRow>> = HashMap::new();
 
   for chunk in ids.chunks(IN_CHUNK_SIZE) {
-    let placeholders = chunk
-      .iter()
-      .enumerate()
-      .map(|(i, _)| format!("?{}", i + 1))
-      .collect::<Vec<_>>()
-      .join(",");
-
-    let sql = format!(
-      r#"
-        SELECT
-          id,
-          address_entry_id,
-          order_index,
-          last,
-          first,
-          kana_last,
-          kana_first,
-          created_at,
-          updated_at
-        FROM address_co_recipients
-        WHERE address_entry_id IN ({})
-        ORDER BY address_entry_id, order_index
-      "#,
-      placeholders
+    let mut qb = sqlx::QueryBuilder::new(
+      "SELECT id, address_entry_id, order_index, last, first, kana_last, kana_first, created_at, updated_at \
+       FROM address_co_recipients WHERE address_entry_id IN ",
     );
-
-    let mut q = sqlx::query(&sql);
-    for id in chunk {
-      q = q.bind(id);
-    }
-
-    let co_rows_raw = q.fetch_all(pool).await?;
+    push_in_binds(&mut qb, chunk.iter().map(String::as_str));
+    qb.push(" ORDER BY address_entry_id, order_index");
+    let co_rows_raw = qb.build().fetch_all(pool).await?;
     for r in co_rows_raw {
       let entry_id: String = r.get("address_entry_id");
       let row = DbCoRecipientRow {

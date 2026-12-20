@@ -15,6 +15,7 @@ use crate::domain::sender::sender_entry_repository::{SenderEntryRepository, Send
 use crate::infrastructure::address::sqlx_address_entry_repository::SqlxAddressEntryRepository;
 use crate::infrastructure::sender::sqlx_sender_entry_repository::SqlxSenderEntryRepository;
 use crate::infrastructure::sql_like::escape_like_pattern;
+use crate::infrastructure::sql_query::audited_query;
 
 pub struct SqlxPostcardSendRepository {
   pool: SqlitePool,
@@ -230,9 +231,9 @@ async fn resolve_contexts(
 }
 
 fn bind_search_params<'q>(
-  mut q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+  mut q: crate::infrastructure::sql_query::SqliteQuery<'q>,
   query: &PostcardSendSearchQuery,
-) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
+) -> crate::infrastructure::sql_query::SqliteQuery<'q> {
   if let Some(year) = query.year {
     q = q.bind(year);
   }
@@ -351,10 +352,10 @@ fn build_status_where(query: &SendStatusQuery) -> (String, String) {
 }
 
 fn bind_status_params<'q>(
-  mut q: sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+  mut q: crate::infrastructure::sql_query::SqliteQuery<'q>,
   query: &SendStatusQuery,
   for_list: bool,
-) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
+) -> crate::infrastructure::sql_query::SqliteQuery<'q> {
   // list SELECT の相関サブクエリが WHERE より先に現れるため、集約 type を先に bind する。
   // count: receipt → keyword → status year → status type
   // list:  agg type×2 → receipt → keyword → status year → status type → limit/offset
@@ -543,10 +544,10 @@ impl PostcardSendRepository for SqlxPostcardSendRepository {
       "#
     );
 
-    let mut count_q = sqlx::query(&count_sql);
+    let mut count_q = audited_query(count_sql);
     count_q = bind_search_params(count_q, &query);
 
-    let mut list_q = sqlx::query(&list_sql);
+    let mut list_q = audited_query(list_sql);
     list_q = bind_search_params(list_q, &query);
     list_q = list_q
       .bind(query.pagination.limit)
@@ -697,10 +698,10 @@ impl PostcardSendRepository for SqlxPostcardSendRepository {
       "#
     );
 
-    let mut count_q = sqlx::query(&count_sql);
+    let mut count_q = audited_query(count_sql);
     count_q = bind_status_params(count_q, &query, false);
 
-    let mut list_q = sqlx::query(&list_sql);
+    let mut list_q = audited_query(list_sql);
     list_q = bind_status_params(list_q, &query, true);
     list_q = list_q
       .bind(query.pagination.limit)
