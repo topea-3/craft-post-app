@@ -4,6 +4,14 @@ import { pathToFileURL } from 'node:url'
 const SEMVER = /^\d+\.\d+\.\d+$/
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 
+/** GitHub Releases replaces spaces and `()[]{}` in asset names with dots. */
+export function toGitHubReleaseAssetName(assetName) {
+  return assetName
+    .trim()
+    .replace(/[ ()[\]{}]/g, '.')
+    .replace(/\.{2,}/g, '.')
+}
+
 export function buildUpdaterManifest({ version, notes, signature, assetName, tag, repo, pubDate }) {
   if (!SEMVER.test(version)) {
     throw new Error(`version must be SemVer X.Y.Z: ${version}`)
@@ -15,6 +23,9 @@ export function buildUpdaterManifest({ version, notes, signature, assetName, tag
   if (!repo || !repo.trim()) throw new Error('repo is empty')
   if (!RFC3339.test(pubDate)) throw new Error(`pub_date must be RFC3339: ${pubDate}`)
 
+  const githubAssetName = toGitHubReleaseAssetName(assetName)
+  if (!githubAssetName) throw new Error('asset name is empty')
+
   return {
     version,
     notes,
@@ -22,7 +33,7 @@ export function buildUpdaterManifest({ version, notes, signature, assetName, tag
     platforms: {
       'windows-x86_64': {
         signature: trimmedSignature,
-        url: `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(assetName)}`,
+        url: `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(githubAssetName)}`,
       },
     },
   }

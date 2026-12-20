@@ -23,7 +23,7 @@ flowchart LR
    - マージコミットを checkout し、PR 本文の Version と 3 マニフェストの一致を確認
    - Windows 上で NSIS インストーラ（`.exe`）をビルド
    - 成功後に `vX.Y.Z` タグを作成。**既存タグは HEAD と SHA 一致時のみスキップ**（不一致は失敗）
-   - GitHub Releases を作成／更新し、`.exe`、署名（`.exe.sig`）、`latest.json`、サマリを添付（[app-updater-design.md](../design/app-updater-design.md)）
+   - GitHub Releases を作成／更新し、`.exe`、署名（`.exe.sig`）、`latest.json`、サマリを添付する。`latest.json` のパッケージ URL は GitHub が実際に付けるアセット名（空白は `.`）にし、添付後にその URL が取得できることを確認する（[app-updater-design.md](../design/app-updater-design.md)）
 
 ## 2. バージョニング
 
@@ -71,3 +71,4 @@ flowchart LR
 | 2026-09-12 | bump を chore PR 経由に変更。ビルド後タグ・Version 一致確認・再実行耐性を追記。 |
 | 2026-11-01 | TOP-37。Release 成果物に `.exe.sig` と `latest.json` を追加する旨を記載。 |
 | 2026-12-20 | NSIS インストーラ UI を日本語にする旨を記載。 |
+| 2026-12-20 | `latest.json` のパッケージ URL を GitHub のアセット名に合わせ、添付後に取得確認する旨を追記。 |
