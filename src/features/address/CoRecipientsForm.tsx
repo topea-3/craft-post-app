@@ -2,6 +2,15 @@ import type { PersonNameForm } from './types'
 import { TextField } from '../../components/form/TextField'
 import { useConfirm } from '../../components/ui/confirmDialogContext'
 
+function isEmptyPersonName(value: PersonNameForm): boolean {
+  return (
+    value.last.trim() === '' &&
+    value.first.trim() === '' &&
+    (value.kanaLast ?? '').trim() === '' &&
+    (value.kanaFirst ?? '').trim() === ''
+  )
+}
+
 type RowProps = {
   index: number
   value: PersonNameForm
@@ -19,8 +28,10 @@ function CoRecipientRow({ index, value, errors, onChange, onRemove }: RowProps) 
   const confirm = useConfirm()
 
   const handleRemove = async () => {
-    const confirmed = await confirm('この連名を削除しますか？入力内容は破棄されます。')
-    if (!confirmed) return
+    if (!isEmptyPersonName(value)) {
+      const confirmed = await confirm('この連名を削除しますか？入力内容は破棄されます。')
+      if (!confirmed) return
+    }
     onRemove()
   }
 

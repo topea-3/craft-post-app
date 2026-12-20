@@ -32,6 +32,25 @@ describe('CoRecipientsForm', () => {
     expect(onRemove).not.toHaveBeenCalled()
   })
 
+  it('removes an empty row without asking for confirmation', async () => {
+    const user = userEvent.setup()
+    const onRemove = vi.fn()
+    render(
+      <ConfirmDialogProvider>
+        <CoRecipientsForm
+          values={[{ last: '', first: '', kanaLast: '', kanaFirst: '' }]}
+          onChangeRow={() => {}}
+          onAdd={() => {}}
+          onRemove={onRemove}
+        />
+      </ConfirmDialogProvider>,
+    )
+
+    await user.click(screen.getByRole('button', { name: '削除' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(onRemove).toHaveBeenCalledWith(0)
+  })
+
   it('removes a row after delete is confirmed', async () => {
     const user = userEvent.setup()
     const onRemove = vi.fn()

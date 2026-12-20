@@ -32,7 +32,7 @@ import type { ExcludedAlert, PrintJobItem } from '../types'
 import { parseAddressEntriesInvalidError, POSTCARD_TYPE_OPTIONS } from '../types'
 import { PrintTestPrintBanner } from '../components/PrintTestPrintBanner'
 import { useSendYearDecision } from '../hooks/useSendYearDecision'
-import { useConfirm } from '../../../components/ui/confirmDialogContext'
+import { useConfirm, useDismissConfirm } from '../../../components/ui/confirmDialogContext'
 
 type LocationState = {
   items?: PrintJobItem[]
@@ -48,6 +48,7 @@ export function PrintPreviewPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const confirm = useConfirm()
+  const dismissConfirm = useDismissConfirm()
   const state = (location.state ?? {}) as LocationState
   const { selectedIds, removeIds, setExcludedAlerts, clearDraft } = usePrintJobDraft()
   const { postcardType } = usePrintPostcardType()
@@ -87,22 +88,32 @@ export function PrintPreviewPage() {
       currentLocation.pathname !== nextLocation.pathname,
   )
 
+  const blockerRef = useRef(blocker)
+  blockerRef.current = blocker
+  const confirmRef = useRef(confirm)
+  confirmRef.current = confirm
+  const dismissConfirmRef = useRef(dismissConfirm)
+  dismissConfirmRef.current = dismissConfirm
+
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     let cancelled = false
     void (async () => {
-      const confirmed = await confirm(PRINT_UNSAVED_LEAVE_MESSAGE)
+      const confirmed = await confirmRef.current(PRINT_UNSAVED_LEAVE_MESSAGE)
       if (cancelled) return
+      const current = blockerRef.current
+      if (current.state !== 'blocked') return
       if (confirmed) {
-        blocker.proceed()
+        current.proceed()
       } else {
-        blocker.reset()
+        current.reset()
       }
     })()
     return () => {
       cancelled = true
+      dismissConfirmRef.current()
     }
-  }, [blocker, confirm])
+  }, [blocker.state, location.key])
 
   useEffect(() => {
     if (!job.isDirty) return

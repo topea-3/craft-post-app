@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ConfirmContext, type ConfirmFn } from './confirmDialogContext'
 
@@ -12,13 +12,16 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
     setMessage(null)
   }, [])
 
+  const dismiss = useCallback(() => {
+    close(false)
+  }, [close])
+
   const confirm = useCallback<ConfirmFn>((nextMessage) => {
-    if (resolverRef.current) {
-      return Promise.resolve(false)
-    }
     return new Promise<boolean>((resolve) => {
+      const previous = resolverRef.current
       resolverRef.current = resolve
       setMessage(nextMessage)
+      previous?.(false)
     })
   }, [])
 
@@ -29,15 +32,15 @@ export function ConfirmDialogProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const value = useMemo(() => ({ confirm, dismiss }), [confirm, dismiss])
+  const handleConfirm = useCallback(() => close(true), [close])
+  const handleCancel = useCallback(() => close(false), [close])
+
   return (
-    <ConfirmContext.Provider value={confirm}>
+    <ConfirmContext.Provider value={value}>
       {children}
       {message !== null ? (
-        <ConfirmDialog
-          message={message}
-          onConfirm={() => close(true)}
-          onCancel={() => close(false)}
-        />
+        <ConfirmDialog message={message} onConfirm={handleConfirm} onCancel={handleCancel} />
       ) : null}
     </ConfirmContext.Provider>
   )

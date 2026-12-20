@@ -2,12 +2,25 @@ import { createContext, useContext } from 'react'
 
 export type ConfirmFn = (message: string) => Promise<boolean>
 
-export const ConfirmContext = createContext<ConfirmFn | null>(null)
+export type ConfirmDialogContextValue = {
+  confirm: ConfirmFn
+  dismiss: () => void
+}
+
+export const ConfirmContext = createContext<ConfirmDialogContextValue | null>(null)
 
 export function useConfirm(): ConfirmFn {
-  const confirm = useContext(ConfirmContext)
-  if (!confirm) {
+  const context = useContext(ConfirmContext)
+  if (!context) {
     throw new Error('useConfirm must be used within ConfirmDialogProvider')
   }
-  return confirm
+  return context.confirm
+}
+
+export function useDismissConfirm(): () => void {
+  const context = useContext(ConfirmContext)
+  if (!context) {
+    throw new Error('useDismissConfirm must be used within ConfirmDialogProvider')
+  }
+  return context.dismiss
 }

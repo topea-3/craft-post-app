@@ -25,6 +25,14 @@ export function PostcardSendDetailPage() {
   const [loading, setLoading] = useState(true)
   const [deleting, setDeleting] = useState(false)
   const deletingRef = useRef(false)
+  const cancelledRef = useRef(false)
+
+  useEffect(() => {
+    cancelledRef.current = false
+    return () => {
+      cancelledRef.current = true
+    }
+  }, [])
 
   useEffect(() => {
     if (!id) return
@@ -58,10 +66,13 @@ export function PostcardSendDetailPage() {
           deletingRef.current = false
           return
         }
+        if (cancelledRef.current) return
         setDeleting(true)
         await invoke('delete_postcard_send', { id })
+        if (cancelledRef.current) return
         navigate('/sends')
       } catch (e) {
+        if (cancelledRef.current) return
         console.error(e)
         alert(POSTCARD_SEND_OPERATION_ERROR_MESSAGE)
         setDeleting(false)
