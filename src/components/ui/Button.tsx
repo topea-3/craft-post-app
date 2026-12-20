@@ -1,8 +1,9 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 
 type Props = {
   children: ReactNode
   variant?: 'normal' | 'primary'
+  ref?: Ref<HTMLButtonElement>
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>
 
 export function Button({
@@ -10,6 +11,7 @@ export function Button({
   variant = 'normal',
   className = '',
   type = 'button',
+  ref,
   ...rest
 }: Props) {
   const classes = ['btn', 'btn-label', variant === 'primary' ? 'btn-primary' : 'btn-normal', className]
@@ -17,7 +19,7 @@ export function Button({
     .join(' ')
 
   return (
-    <button type={type} className={classes} {...rest}>
+    <button ref={ref} type={type} className={classes} {...rest}>
       {children}
     </button>
   )

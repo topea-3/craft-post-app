@@ -22,6 +22,7 @@ import {
   type PersonNameDto,
   type PersonNameForm,
 } from './types'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 
 const PAGE_SIZE = 20
 const YEAR_MIN = 1900
@@ -64,6 +65,7 @@ function toPersonName(dto: PersonNameDto): PersonNameForm {
 
 export function NengaTargetReviewPage() {
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const [yearText, setYearText] = useState(() => String(localCalendarYear()))
   const [reloadKey, setReloadKey] = useState(0)
   const [items, setItems] = useState<ReviewItemDto[]>([])
@@ -156,7 +158,7 @@ export function NengaTargetReviewPage() {
 
   const handleDisable = async () => {
     if (checkedCount === 0 || year == null || isSubmitting) return
-    const confirmed = window.confirm(NENGA_TARGET_REVIEW_CONFIRM_MESSAGE(checkedCount))
+    const confirmed = await confirm(NENGA_TARGET_REVIEW_CONFIRM_MESSAGE(checkedCount))
     if (!confirmed) return
 
     setIsSubmitting(true)

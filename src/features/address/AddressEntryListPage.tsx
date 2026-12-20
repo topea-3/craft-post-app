@@ -12,6 +12,7 @@ import {
   formatUpdatedAt,
 } from './types'
 import { ADDRESS_OPERATION_ERROR_MESSAGE } from './messages'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 import { useAddressEntryList } from './useAddressEntryList'
 import type { ListSortKey, ListSortOrder } from './useAddressEntryList'
 
@@ -19,6 +20,7 @@ const PAGE_SIZE = 20
 
 export function AddressEntryListPage() {
   const navigate = useNavigate()
+  const confirm = useConfirm()
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [searchText, setSearchText] = useState('')
   const [sortKey, setSortKey] = useState<ListSortKey>('nameKana')
@@ -62,12 +64,11 @@ export function AddressEntryListPage() {
   }
 
   const handleClickArchive = (id: string) => {
-    const confirmed = window.confirm(
-      'この住所録エントリをアーカイブしますか？一覧からは非表示になりますが、データは保持されます。',
-    )
-    if (!confirmed) return
-
     ;(async () => {
+      const confirmed = await confirm(
+        'この住所録エントリをアーカイブしますか？一覧からは非表示になりますが、データは保持されます。',
+      )
+      if (!confirmed) return
       try {
         await invoke('archive_address_entry', { id })
         reload()

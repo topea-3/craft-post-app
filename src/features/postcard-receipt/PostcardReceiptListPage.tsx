@@ -9,6 +9,7 @@ import { clampPage, totalPagesFor } from '../../lib/pagination'
 import type { AddressEntryListItem } from '../address/types'
 import { AddressEntrySelectDialog } from '../sender/AddressEntrySelectDialog'
 import { POSTCARD_RECEIPT_OPERATION_ERROR_MESSAGE } from './messages'
+import { useConfirm } from '../../components/ui/confirmDialogContext'
 import { usePostcardReceiptList } from './usePostcardReceiptList'
 import {
   POSTCARD_RECEIPT_CATEGORY_OPTIONS,
@@ -23,6 +24,7 @@ import {
 const PAGE_SIZE = 20
 
 export function PostcardReceiptListPage() {
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const [isFilterOpen, setIsFilterOpen] = useState(false)
   const [searchText, setSearchText] = useState('')
@@ -127,13 +129,13 @@ export function PostcardReceiptListPage() {
 
   const handleDelete = (id: string) => {
     if (isDeletingRef.current) return
-    const confirmed = window.confirm('この受取履歴を削除しますか？一覧からは非表示になります。')
-    if (!confirmed) return
-
     isDeletingRef.current = true
-    setDeletingId(id)
     ;(async () => {
       try {
+        const confirmed = await confirm('この受取履歴を削除しますか？一覧からは非表示になります。')
+        if (!confirmed) return
+        if (cancelledRef.current) return
+        setDeletingId(id)
         await invoke('delete_postcard_receipt', { id })
         if (cancelledRef.current) return
         reload()

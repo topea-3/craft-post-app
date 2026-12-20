@@ -25,6 +25,8 @@ import { PrintConfirmPage } from './features/print/pages/PrintConfirmPage'
 import { PrintPreviewPage } from './features/print/pages/PrintPreviewPage'
 import { BackupPage } from './features/backup/BackupPage'
 import { UpdateChecker } from './features/update/UpdateChecker'
+import { ConfirmDialogProvider } from './components/ui/ConfirmDialogProvider'
+import { ConfirmRouteCancel } from './components/ui/ConfirmRouteCancel'
 
 function AppLayout() {
   const navigationItems = [
@@ -41,6 +43,7 @@ function AppLayout() {
 
   return (
     <div className="app-layout">
+      <ConfirmRouteCancel />
       <aside className="app-sidebar" aria-label="サイドメニュー">
         <h1 className="app-sidebar-title">メニュー</h1>
         <nav className="app-nav">
@@ -100,7 +103,11 @@ const router = createBrowserRouter([
 ])
 
 function App() {
-  return <RouterProvider router={router} />
+  return (
+    <ConfirmDialogProvider>
+      <RouterProvider router={router} />
+    </ConfirmDialogProvider>
+  )
 }
 
 export default App

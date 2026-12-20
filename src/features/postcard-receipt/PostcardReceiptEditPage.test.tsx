@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { PostcardReceiptEditPage } from './PostcardReceiptEditPage'
+import { ConfirmDialogProvider } from '../../components/ui/ConfirmDialogProvider'
 import type { PostcardReceiptDto } from './types'
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -31,11 +32,13 @@ function sampleDto(overrides: Partial<PostcardReceiptDto> = {}): PostcardReceipt
 
 function renderEditPage(id = 'receipt-1') {
   return render(
-    <MemoryRouter initialEntries={[`/receipts/${id}/edit`]}>
-      <Routes>
-        <Route path="/receipts/:id/edit" element={<PostcardReceiptEditPage />} />
-      </Routes>
-    </MemoryRouter>,
+    <ConfirmDialogProvider>
+      <MemoryRouter initialEntries={[`/receipts/${id}/edit`]}>
+        <Routes>
+          <Route path="/receipts/:id/edit" element={<PostcardReceiptEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    </ConfirmDialogProvider>,
   )
 }
 
